@@ -1,10 +1,10 @@
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling", "hatch-vcs"]
 build-backend = "hatchling.build"
 
 [project]
 name = "pytest-uv"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Multi-version Python testing with uv and pytest-xdist"
 readme = "README.md"
 license = "MIT"
@@ -23,6 +23,12 @@ test = [
 
 [project.entry-points."pytest11"]
 uv = "pytest_uv.plugin"
+
+[tool.hatch.version]
+source = "vcs"
+
+[tool.hatch.build.hooks.vcs]
+version-file = "src/pytest_uv/_version.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/pytest_uv"]

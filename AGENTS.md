@@ -19,6 +19,61 @@ pytest-uv is a pytest plugin that runs tests across multiple Python versions usi
 | `tests/test_smoke_multiversion.py` | quick integration smoke test |
 | `tests/test_integration.py` | full end-to-end tests (subprocess-based) |
 
+## Architecture
+
+The plugin consists of three modules under `src/pytest_uv/`:
+
+### `plugin.py` — pytest hooks
+
+Registers the `--python-versions` CLI option and implements two hooks:
+
+- **`pytest_configure`** (`tryfirst=True`): The main entry point. Resolves versions, prepares venvs, and injects `--tx popen//python=<path>` specs into xdist. Must run `tryfirst` so that tx/dist values are set before xdist's own `pytest_configure(trylast)` checks `_is_distribution_mode()`. Also sets `numprocesses = 0` to prevent xdist's `pytest_cmdline_main` from overwriting our custom tx specs. Includes a worker guard (`hasattr(config, "workerinput")`) to no-op on xdist workers where the plugin is also installed.
+
+- **`pytest_configure_node`**: Injects `python_version` into each worker's `workerinput` dict so tests can introspect which version they're running on.
+
+### `resolver.py` — version resolution
+
+Three modes for determining which Python versions to test:
+
+- **Explicit**: Parse comma-separated `"3.12,3.13"` directly.
+- **Declared**: Read `[tool.pytest-uv].versions` from `pyproject.toml`.
+- **Auto**: Intersect `requires-python` specifier with `uv python list --only-installed`.
+
+### `envs.py` — environment preparation
+
+Creates per-version virtual environments under `.pytest-uv/py{version}/`:
+
+1. **`uv python install <version>`** — auto-download if not already installed.
+2. **`uv venv --python <version> <path>`** — create an isolated venv.
+3. **`uv pip install --python <bin> -e .[test]`** — install project + deps into the venv. Uses `--python` flag to explicitly target the venv (not `uv sync`, which always targets project `.venv`).
+4. **`uv pip install --python <bin> pytest pytest-xdist`** — ensure test runner is available in the worker.
+
+Environments are cached using a fingerprint hash of `pyproject.toml` and `uv.lock`. A `.multipy-stamp` file records the fingerprint; subsequent runs skip venv creation when the stamp matches.
+
+## File Layout
+
+```
+pytest-uv/
+├── pyproject.toml
+├── src/pytest_uv/
+│   ├── __init__.py
+│   ├── plugin.py        # pytest hooks (configure, addoption, configure_node)
+│   ├── resolver.py      # version resolution (explicit, declared, auto)
+│   └── envs.py          # venv creation and dependency installation
+├── tests/
+│   ├── conftest.py      # integration marker handling
+│   ├── test_plugin.py   # unit tests for hooks and tx spec building
+│   ├── test_resolver.py # unit tests for all resolution modes
+│   ├── test_envs.py     # unit tests for venv prep and caching
+│   ├── test_integration.py          # end-to-end tests (subprocess)
+│   ├── test_smoke_multiversion.py   # quick integration smoke test
+│   └── fixtures/sample_project/     # sample project for e2e tests
+└── .pytest-uv/          # created at runtime (gitignored)
+    ├── py3.12/
+    ├── py3.13/
+    └── py3.14/
+```
+
 ## Running Tests
 
 ### Unit tests (fast — expect ~0.25s)

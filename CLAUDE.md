@@ -15,6 +15,7 @@ timeout 60 uv run pytest tests/test_smoke_multiversion.py --python-versions=3.12
 - **Never force push.** Always use `git push` without `--force` or `--force-with-lease`.
 - **Always use `timeout`** when running integration tests or any command that calls `uv` subprocess (venv creation, pip install). Unit tests don't need timeout.
 - **Run unit tests before committing.** Run the smoke test before pushing if you changed source files.
+- **Keep architecture docs up to date.** When changing any source file under `src/` or `tests/`, update the Architecture and File Layout sections in [AGENTS.md](AGENTS.md) to reflect the current state of the code.
 
 ## Timeouts — Expected Durations
 

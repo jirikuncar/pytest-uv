@@ -12,13 +12,21 @@ pytest --python-versions 3.12,3.13,3.14
 
 ```mermaid
 graph TD
-    A["pytest controller<br/>(project .venv)"] --> B["1. resolve versions<br/>(resolver.py)"]
-    B --> C["2. prepare venvs<br/>(envs.py)"]
-    C --> D["3. inject --tx specs<br/>into xdist"]
-    D --> E["gw0 — Python 3.12<br/>.pytest-uv/py3.12"]
-    D --> F["gw1 — Python 3.13<br/>.pytest-uv/py3.13"]
-    D --> G["gw2 — Python 3.14<br/>.pytest-uv/py3.14"]
-    E --> H["all tests run<br/>on each worker"]
+    A["pytest controller
+    (project .venv)"] --> B["1. resolve versions
+    (resolver.py)"]
+    B --> C["2. prepare venvs
+    (envs.py)"]
+    C --> D["3. inject tx specs
+    into xdist"]
+    D --> E["gw0: Python 3.12
+    .pytest-uv/py3.12"]
+    D --> F["gw1: Python 3.13
+    .pytest-uv/py3.13"]
+    D --> G["gw2: Python 3.14
+    .pytest-uv/py3.14"]
+    E --> H["all tests run
+    on each worker"]
     F --> H
     G --> H
 ```

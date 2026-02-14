@@ -1,0 +1,40 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pytest-uv"
+version = "0.1.0"
+description = "Multi-version Python testing with uv and pytest-xdist"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = [
+    "pytest>=7.0",
+    "pytest-xdist>=3.0",
+    "packaging",
+]
+
+[project.optional-dependencies]
+test = [
+    "pytest>=7.0",
+    "pytest-xdist>=3.0",
+]
+
+[project.entry-points."pytest11"]
+uv = "pytest_uv.plugin"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pytest_uv"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "integration: requires uv and multiple Python versions installed",
+]
+
+[dependency-groups]
+test = [
+    "pytest>=7.0",
+    "pytest-xdist>=3.0",
+]

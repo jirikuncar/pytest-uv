@@ -55,9 +55,7 @@ def pytest_configure(config: pytest.Config) -> None:
         raise pytest.UsageError("No matching Python versions found")
 
     venv_dir = (
-        pyproject.get("tool", {})
-        .get("pytest-uv", {})
-        .get("venv-dir", ".pytest-uv")
+        pyproject.get("tool", {}).get("pytest-uv", {}).get("venv-dir", ".pytest-uv")
     )
     python_paths = prepare_envs(versions, venv_dir, pyproject)
 

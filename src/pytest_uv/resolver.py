@@ -51,9 +51,7 @@ def resolve_versions(mode: str, pyproject: dict[str, Any]) -> list[str]:
             ) from exc
         spec = SpecifierSet(requires_python)
         installed = get_installed_versions()
-        matched = {
-            f"{v.major}.{v.minor}" for v in installed if v in spec
-        }
+        matched = {f"{v.major}.{v.minor}" for v in installed if v in spec}
         return sorted(matched, key=lambda v: Version(v))
 
     raise ValueError(f"Unknown --python-versions mode: {mode!r}")

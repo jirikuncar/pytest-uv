@@ -19,5 +19,7 @@ def test_feature_detection():
 
 def test_version_string():
     """Report the version string."""
-    version = f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
+    version = (
+        f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
+    )
     assert len(version) > 0

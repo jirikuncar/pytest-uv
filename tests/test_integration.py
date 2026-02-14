@@ -54,7 +54,9 @@ def sample_project(tmp_path):
 
 
 @pytest.mark.skipif(not _has_uv(), reason="uv not installed")
-@pytest.mark.skipif(not _at_least_two_versions(), reason="Need at least 2 Python versions")
+@pytest.mark.skipif(
+    not _at_least_two_versions(), reason="Need at least 2 Python versions"
+)
 class TestEndToEnd:
     def test_e2e_explicit(self, sample_project):
         versions = _installed_versions()[:2]
@@ -62,8 +64,12 @@ class TestEndToEnd:
 
         result = subprocess.run(
             [
-                "uv", "run", "--isolated",
-                "pytest", "--python-versions", version_str,
+                "uv",
+                "run",
+                "--isolated",
+                "pytest",
+                "--python-versions",
+                version_str,
                 "-v",
             ],
             cwd=sample_project,
@@ -71,7 +77,9 @@ class TestEndToEnd:
             text=True,
             timeout=120,
         )
-        assert result.returncode == 0, f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
+        assert result.returncode == 0, (
+            f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
+        )
 
     def test_each_worker_correct_python(self, sample_project):
         versions = _installed_versions()[:2]
@@ -79,16 +87,24 @@ class TestEndToEnd:
 
         result = subprocess.run(
             [
-                "uv", "run", "--isolated",
-                "pytest", "--python-versions", version_str,
-                "--dist", "each", "-v",
+                "uv",
+                "run",
+                "--isolated",
+                "pytest",
+                "--python-versions",
+                version_str,
+                "--dist",
+                "each",
+                "-v",
             ],
             cwd=sample_project,
             capture_output=True,
             text=True,
             timeout=120,
         )
-        assert result.returncode == 0, f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
+        assert result.returncode == 0, (
+            f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
+        )
         # Each version should appear in output
         for v in versions:
             assert f"py{v}" in result.stdout or v in result.stdout
@@ -100,8 +116,13 @@ class TestEndToEnd:
         # First run - creates envs
         result1 = subprocess.run(
             [
-                "uv", "run", "--isolated",
-                "pytest", "--python-versions", version_str, "-v",
+                "uv",
+                "run",
+                "--isolated",
+                "pytest",
+                "--python-versions",
+                version_str,
+                "-v",
             ],
             cwd=sample_project,
             capture_output=True,
@@ -113,8 +134,13 @@ class TestEndToEnd:
         # Second run - should reuse cached envs (faster)
         result2 = subprocess.run(
             [
-                "uv", "run", "--isolated",
-                "pytest", "--python-versions", version_str, "-v",
+                "uv",
+                "run",
+                "--isolated",
+                "pytest",
+                "--python-versions",
+                version_str,
+                "-v",
             ],
             cwd=sample_project,
             capture_output=True,

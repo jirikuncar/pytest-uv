@@ -1,5 +1,4 @@
 import shutil
-from pathlib import Path
 
 import pytest
 
@@ -8,7 +7,9 @@ collect_ignore_glob = ["fixtures/*"]
 
 def pytest_collection_modifyitems(config, items):
     """Skip integration tests when prerequisites are missing."""
-    skip_integration = pytest.mark.skip(reason="uv not found or integration not requested")
+    skip_integration = pytest.mark.skip(
+        reason="uv not found or integration not requested"
+    )
     for item in items:
         if "integration" in item.keywords:
             if not shutil.which("uv"):

@@ -4,9 +4,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
-from unittest.mock import call, patch
-
-import pytest
+from unittest.mock import patch
 
 from pytest_uv.envs import compute_fingerprint, prepare_envs, python_bin_path
 
@@ -92,7 +90,7 @@ class TestPrepareEnvs:
 
         venv_dir = str(tmp_path / ".pytest-uv")
         pyproject = {"tool": {"pytest-uv": {"install-args": ["-e", ".[dev]"]}}}
-        result = prepare_envs(["3.12"], venv_dir, pyproject)
+        prepare_envs(["3.12"], venv_dir, pyproject)
 
         calls = mock_run.call_args_list
         # First call: uv python install
@@ -114,7 +112,7 @@ class TestPrepareEnvs:
         # No uv.lock
 
         venv_dir = str(tmp_path / ".pytest-uv")
-        result = prepare_envs(["3.12"], venv_dir, {})
+        prepare_envs(["3.12"], venv_dir, {})
 
         calls = mock_run.call_args_list
         # [0] = uv python install, [1] = uv venv, [2] = uv pip install
@@ -163,7 +161,7 @@ class TestPrepareEnvs:
         stamp = env_path / ".multipy-stamp"
         stamp.write_text("stale-fingerprint")
 
-        result = prepare_envs(["3.12"], venv_dir, {})
+        prepare_envs(["3.12"], venv_dir, {})
 
         # Should have called subprocess to recreate
         assert mock_run.call_count >= 2
@@ -192,8 +190,5 @@ class TestPrepareEnvs:
         prepare_envs(["3.12"], venv_dir, {})
 
         # Find the call that installs pytest + pytest-xdist
-        xdist_calls = [
-            c for c in mock_run.call_args_list
-            if "pytest-xdist" in str(c)
-        ]
+        xdist_calls = [c for c in mock_run.call_args_list if "pytest-xdist" in str(c)]
         assert len(xdist_calls) == 1

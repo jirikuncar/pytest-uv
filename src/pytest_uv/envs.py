@@ -58,17 +58,20 @@ def prepare_envs(
             .get("install-args", ["-e", ".[test]"])
         )
         subprocess.run(
-            ["uv", "pip", "install", "--python", str(python_bin)]
-            + install_args,
+            ["uv", "pip", "install", "--python", str(python_bin)] + install_args,
             check=True,
         )
 
         # Always ensure pytest + pytest-xdist are available in the worker
         subprocess.run(
             [
-                "uv", "pip", "install",
-                "--python", str(python_bin),
-                "pytest", "pytest-xdist",
+                "uv",
+                "pip",
+                "install",
+                "--python",
+                str(python_bin),
+                "pytest",
+                "pytest-xdist",
             ],
             check=True,
         )
@@ -99,11 +102,7 @@ def compute_fingerprint() -> str:
 
 def _is_fresh(python_bin: Path, stamp: Path, fingerprint: str) -> bool:
     """Check whether an existing venv is up to date."""
-    return (
-        python_bin.exists()
-        and stamp.exists()
-        and stamp.read_text() == fingerprint
-    )
+    return python_bin.exists() and stamp.exists() and stamp.read_text() == fingerprint
 
 
 def _ensure_python_installed(version: str) -> None:

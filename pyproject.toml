@@ -9,11 +9,32 @@ description = "Multi-version Python testing with uv and pytest-xdist"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
+authors = [
+    {name = "Jiri Kuncar", email = "jiri.kuncar@gmail.com"},
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Framework :: Pytest",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Testing",
+]
 dependencies = [
     "pytest>=7.0",
     "pytest-xdist>=3.0",
     "packaging",
 ]
+
+[project.urls]
+Homepage = "https://github.com/jirikuncar/pytest-uv"
+Repository = "https://github.com/jirikuncar/pytest-uv"
+Issues = "https://github.com/jirikuncar/pytest-uv/issues"
 
 [project.optional-dependencies]
 test = [

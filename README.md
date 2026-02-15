@@ -107,6 +107,38 @@ versions = ["3.11", "3.12", "3.13"]
 install-args = ["-e", ".[dev]"]
 ```
 
+## Debugging version-specific failures
+
+### Re-running failed tests (`--lf`)
+
+`--lf` works with pytest-uv, but pytest's `lastfailed` cache stores node IDs
+**without version information** (e.g. `tests/test_foo.py::test_bar`). This means
+`--lf` re-runs the failed test on **all** configured versions, not just the
+version that failed.
+
+To re-run only on the version that failed, narrow `--python-versions`:
+
+```bash
+# A test failed on 3.13 — re-run last-failed on just that version
+pytest --python-versions 3.13 --lf -v
+```
+
+### Using `--pdb` and other interactive debuggers
+
+pytest-xdist does not support `--pdb` (workers run in subprocesses). To drop
+into a debugger for a version-specific failure, run pytest directly with the
+per-version venv python and disable the plugin:
+
+```bash
+# Debug a 3.13-only failure interactively
+.pytest-uv/py3.13/bin/python -m pytest tests/test_foo.py::test_bar \
+    --pdb -p no:uv --override-ini="addopts="
+```
+
+This bypasses xdist entirely and runs the test in-process on the target Python
+version, giving you full access to `--pdb`, `--pdb-trace`, `breakpoint()`, and
+any other interactive features.
+
 ## Development
 
 ```bash

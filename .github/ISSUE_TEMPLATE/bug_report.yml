@@ -1,0 +1,47 @@
+name: Bug report
+description: pytest-uv fails to prepare an environment, runs tests on the wrong Python, or crashes.
+labels: [bug]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: What happened and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: The command you ran, your `[tool.pytest-uv]` config, and whether the project has a `uv.lock`.
+      render: markdown
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: Full pytest output, run with `-v`.
+      render: text
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Output of `uv --version` and `uv run pytest --version`, and the pytest-uv and pytest-xdist versions.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS and the Python versions you passed to `--python-versions`.
+  - type: dropdown
+    id: ai
+    attributes:
+      label: AI disclosure
+      description: Was this report written with an AI tool? See CONTRIBUTING.md.
+      options:
+        - "No"
+        - "Yes, and I verified the reproduction myself"
+    validations:
+      required: true

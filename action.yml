@@ -18,7 +18,9 @@ inputs:
     description: Directory containing pyproject.toml.
     default: .
   sync:
-    description: Run `uv sync` (with --locked when uv.lock exists) before the tests.
+    description: >-
+      Run `uv sync` before the tests: `--locked` when uv.lock exists; otherwise the
+      lock file uv writes is removed again, so pytest-uv keeps using install-args.
     default: "true"
   uv-version:
     description: uv version to install; empty means the latest release.
@@ -51,7 +53,7 @@ runs:
         MODE: ${{ inputs.python-versions }}
         SCRIPT: ${{ github.action_path }}/action/versions.py
       run: |
-        versions=$(uv run --no-project --with packaging python -I "$SCRIPT" "$MODE" .)
+        versions=$(uv run --no-project --python ">=3.11" --with packaging python -I "$SCRIPT" "$MODE" .)
         echo "python-versions=$versions" >> "$GITHUB_OUTPUT"
         echo "Python versions: $versions"
 
@@ -65,7 +67,7 @@ runs:
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       run: |
-        if [ -f uv.lock ]; then uv sync --locked; else uv sync; fi
+        if [ -f uv.lock ]; then uv sync --locked; else uv sync && rm uv.lock; fi
 
     - shell: bash
       working-directory: ${{ inputs.working-directory }}

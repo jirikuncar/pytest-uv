@@ -30,6 +30,12 @@ The per-version environments go to `.pytest-uv/`, which contains its own
 | Python 3.11 or newer for the environment pytest runs in                 | The plugin itself; the versions it tests follow your `requires-python`                            |
 | pytest and pytest-xdist                                                 | Installed with pytest-uv; added to each per-version environment if missing, with pytest-uv itself |
 
+**Projects that still support Python 3.10 or older:** pytest-uv requires Python 3.11, so a plain `uv add --dev pytest-uv` fails to resolve
+for a project with `requires-python = ">=3.9"`. Add it with a marker:
+`uv add --dev "pytest-uv; python_version >= '3.11'"`, and run the controller on 3.11
+or newer. Workers for older versions still run every test, but without the plugin,
+so the `python_version` fixture is not available there.
+
 Check that the plugin is loaded:
 
 ```bash

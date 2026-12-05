@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from .envs import Env, Log, Settings, prepare_envs
+from .envs import Env, Log, Settings, prepare_envs, python_bin_path
 from .resolver import resolve_versions
 
 
@@ -60,10 +60,10 @@ def pytest_configure(config: pytest.Config) -> None:
     if mode is None:
         return
 
-    _check_options(config)
     root = config.rootpath
     pyproject = _load_pyproject(root)
     settings = Settings.from_pyproject(pyproject, root)
+    _check_options(config, settings)
     uv = _find_uv()
     try:
         versions = resolve_versions(mode, pyproject, uv)
@@ -90,7 +90,7 @@ def pytest_configure(config: pytest.Config) -> None:
     config.option.dist = "each"
 
 
-def _check_options(config: pytest.Config) -> None:
+def _check_options(config: pytest.Config, settings: Settings) -> None:
     if not config.pluginmanager.hasplugin("xdist"):
         raise pytest.UsageError(
             "pytest-uv: --python-versions requires pytest-xdist "
@@ -115,10 +115,14 @@ def _check_options(config: pytest.Config) -> None:
             "which creates one worker per version itself."
         )
     if config.getoption("usepdb", False):
+        python = python_bin_path(settings.venv_dir / "py3.X")
+        try:
+            python = python.relative_to(settings.root)
+        except ValueError:
+            pass
         raise pytest.UsageError(
             "pytest-uv: --pdb does not work in xdist workers. Run the test "
-            "in that version's environment instead: "
-            ".pytest-uv/py3.X/bin/python -m pytest <test> --pdb"
+            f"in that version's environment instead: {python} -m pytest <test> --pdb"
         )
 
 
@@ -148,13 +152,22 @@ def _sys_path_head(controller_sys_path: list[str]) -> list[str]:
     ``PYTHONPATH``, which workers should keep; the rest is replaced by the
     worker venv's own paths.
     """
-    count = 0 if sys.flags.safe_path else 1
-    if not sys.flags.ignore_environment:
-        pythonpath = os.environ.get("PYTHONPATH", "")
-        count += len([p for p in pythonpath.split(os.pathsep) if p])
-    return controller_sys_path[:count]
+    head = controller_sys_path[:0] if sys.flags.safe_path else controller_sys_path[:1]
+    if sys.flags.ignore_environment:
+        return head
+    pythonpath = {
+        os.path.normcase(os.path.abspath(p))
+        for p in os.environ.get("PYTHONPATH", "").split(os.pathsep)
+        if p
+    }
+    for entry in controller_sys_path[len(head) :]:
+        if os.path.normcase(os.path.abspath(entry)) not in pythonpath:
+            break
+        head.append(entry)
+    return head
 
 
+@pytest.hookimpl(optionalhook=True)
 def pytest_configure_node(node: Any) -> None:
     """Give the worker its version and its venv's ``sys.path``."""
     state = node.config.stash.get(_STATE, None)

@@ -175,6 +175,15 @@ class TestComputeFingerprint:
         change(project)
         assert compute_fingerprint(project, "3.12", []) != before
 
+    @pytest.mark.parametrize(
+        "args", [["-r", "req.txt"], ["--requirement=req.txt"], ["-c", "req.txt"]]
+    )
+    def test_changes_with_referenced_files(self, project, args):
+        (project / "req.txt").write_text("a")
+        before = compute_fingerprint(project, "3.12", ["pip", "install", *args])
+        (project / "req.txt").write_text("b")
+        assert compute_fingerprint(project, "3.12", ["pip", "install", *args]) != before
+
     def test_changes_with_version_and_args(self, project):
         base = compute_fingerprint(project, "3.12", ["a"])
         assert compute_fingerprint(project, "3.13", ["a"]) != base

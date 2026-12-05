@@ -157,12 +157,36 @@ def env_command(version: str, settings: Settings) -> list[str]:
 
 def compute_fingerprint(root: Path, version: str, command: list[str]) -> str:
     """Hash of everything that, when changed, requires rebuilding the venv."""
-    h = hashlib.sha256(json.dumps([_STAMP_FORMAT, version, command]).encode())
-    for name in ("pyproject.toml", "uv.lock"):
+    h = hashlib.sha256(
+        json.dumps([_STAMP_FORMAT, version, command, _self_identity()]).encode()
+    )
+    for name in ("pyproject.toml", "uv.lock", *_referenced_files(command)):
         path = root / name
         h.update(name.encode())
-        h.update(path.read_bytes() if path.exists() else b"\0")
+        h.update(path.read_bytes() if path.is_file() else b"\0")
     return h.hexdigest()[:16]
+
+
+def _self_identity() -> list[str]:
+    try:
+        dist = importlib.metadata.distribution("pytest-uv")
+    except importlib.metadata.PackageNotFoundError:
+        return []
+    return [dist.version, dist.read_text("direct_url.json") or ""]
+
+
+def _referenced_files(command: list[str]) -> list[str]:
+    """Requirement and constraint files named by ``-r``/``-c`` style options."""
+    options = {"-r", "--requirement", "-c", "--constraint", "--constraints"}
+    files = []
+    for option, value in zip(command, command[1:]):
+        if option in options:
+            files.append(value)
+    for arg in command:
+        name, sep, value = arg.partition("=")
+        if sep and name in options:
+            files.append(value)
+    return files
 
 
 def read_stamp(env_path: Path, fingerprint: str) -> Env | None:
@@ -305,7 +329,14 @@ def _run(
     prefix: str,
 ) -> str:
     if log is None:
-        result = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True)
+        result = subprocess.run(
+            cmd,
+            cwd=cwd,
+            env=env,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+        )
         if result.returncode != 0:
             _fail(cmd, result.returncode, result.stderr or result.stdout)
         return result.stdout
@@ -318,7 +349,8 @@ def _run(
         env=env,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
     ) as proc:
         assert proc.stdout is not None
         for line in proc.stdout:

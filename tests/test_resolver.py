@@ -47,6 +47,11 @@ class TestDeclaredMode:
         with pytest.raises(ValueError, match="requires.*versions"):
             resolve_versions("declared", pyproject)
 
+    def test_non_string_entries_raise(self):
+        pyproject = {"tool": {"pytest-uv": {"versions": [3.10, 3.11]}}}
+        with pytest.raises(ValueError, match="must be a list of strings"):
+            resolve_versions("declared", pyproject)
+
     def test_string_instead_of_list_raises(self):
         pyproject = {"tool": {"pytest-uv": {"versions": "3.12"}}}
         with pytest.raises(ValueError, match="must be a list"):

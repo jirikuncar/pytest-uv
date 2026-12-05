@@ -45,6 +45,9 @@ def test_cache_file_name(tmp_path, python_version):
     assert path.exists()
 ```
 
+The fixture comes from pytest-uv installed in each worker's environment, so it does not
+exist on workers older than Python 3.11, which pytest-uv cannot be installed into.
+
 Use it to name per-version output files (coverage data, snapshots, logs) so workers
 don't overwrite each other, or to include the version in a message. To decide what
 the code under test should do, prefer `sys.version_info`: it also works without

@@ -21,7 +21,10 @@ def downloadable_minors(spec: SpecifierSet) -> list[str]:
     ).stdout
     latest: dict[tuple[int, int], Version] = {}
     for entry in json.loads(listing):
-        if entry.get("implementation") != "cpython" or entry.get("variant") != "default":
+        if (
+            entry.get("implementation") != "cpython"
+            or entry.get("variant") != "default"
+        ):
             continue
         try:
             version = Version(entry["version"])
@@ -31,7 +34,9 @@ def downloadable_minors(spec: SpecifierSet) -> list[str]:
             continue
         key = (version.major, version.minor)
         latest[key] = max(latest.get(key, version), version)
-    return [f"{major}.{minor}" for (major, minor), v in sorted(latest.items()) if v in spec]
+    return [
+        f"{major}.{minor}" for (major, minor), v in sorted(latest.items()) if v in spec
+    ]
 
 
 def resolve(mode: str, pyproject: dict) -> list[str]:
@@ -40,7 +45,14 @@ def resolve(mode: str, pyproject: dict) -> list[str]:
     if mode == "declared":
         if "versions" not in config:
             sys.exit("python-versions: declared needs [tool.pytest-uv].versions")
-        return [str(v) for v in config["versions"]]
+        versions = config["versions"]
+        if not isinstance(versions, list) or not all(
+            isinstance(v, str) for v in versions
+        ):
+            sys.exit(
+                '[tool.pytest-uv].versions must be a list of strings, e.g. ["3.12"]'
+            )
+        return versions
     if mode == "auto":
         requires = pyproject.get("project", {}).get("requires-python")
         if not requires:

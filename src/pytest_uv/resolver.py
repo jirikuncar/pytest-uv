@@ -40,9 +40,14 @@ def resolve_versions(mode: str, pyproject: dict[str, Any], uv: str = "uv") -> li
             raise ValueError(
                 "Mode 'declared' requires [tool.pytest-uv].versions in pyproject.toml"
             ) from exc
-        if isinstance(declared, str) or not isinstance(declared, list):
-            raise ValueError("[tool.pytest-uv].versions must be a list of strings")
-        return _normalize(str(v) for v in declared)
+        if not isinstance(declared, list) or not all(
+            isinstance(v, str) for v in declared
+        ):
+            raise ValueError(
+                "[tool.pytest-uv].versions must be a list of strings, "
+                'e.g. ["3.12", "3.13"]'
+            )
+        return _normalize(declared)
 
     if mode == "auto":
         try:
@@ -83,12 +88,15 @@ def _sort_key(request: str) -> tuple[Any, ...]:
 
 def get_installed_versions(uv: str = "uv") -> list[Version]:
     """Return final CPython releases (default builds) that uv finds installed."""
+    cmd = [uv, "python", "list", "--only-installed", "--output-format", "json"]
     result = subprocess.run(
-        [uv, "python", "list", "--only-installed", "--output-format", "json"],
-        capture_output=True,
-        text=True,
-        check=True,
+        cmd, capture_output=True, encoding="utf-8", errors="replace"
     )
+    if result.returncode != 0:
+        raise ValueError(
+            f"{' '.join(cmd)} failed with exit code {result.returncode}\n"
+            f"{result.stderr.rstrip()}"
+        )
     return parse_uv_python_list(result.stdout)
 
 

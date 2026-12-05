@@ -80,6 +80,25 @@ class TestOptionValidation:
         assert config.option.dist == "each"
         assert len(config.option.tx) == 1
 
+    def test_pdb_hint_uses_venv_dir(self, pytester):
+        pytester.makepyprojecttoml('[tool.pytest-uv]\nvenv-dir = "envs"\n')
+        result = pytester.runpytest("--python-versions=3.12", "--pdb")
+        assert result.ret == pytest.ExitCode.USAGE_ERROR
+        expected = plugin.python_bin_path(Path("envs") / "py3.X")
+        result.stderr.fnmatch_lines([f"*{expected} -m pytest*"])
+
+    def test_xdist_disabled_without_option(self, project):
+        project.makepyfile("def test_a(): pass\n")
+        result = project.runpytest_subprocess("-p", "no:xdist")
+        result.assert_outcomes(passed=1)
+
+    def test_xdist_disabled_with_option(self, project):
+        result = project.runpytest_subprocess(
+            "-p", "no:xdist", "--python-versions=3.12"
+        )
+        assert result.ret == pytest.ExitCode.USAGE_ERROR
+        result.stderr.fnmatch_lines(["*requires pytest-xdist*"])
+
     def test_plain_xdist_unaffected(self, project, fake_envs):
         project.makepyfile("def test_a(): pass\ndef test_b(): pass\n")
         result = project.runpytest("-n", "2")
@@ -198,9 +217,15 @@ class TestConfigureNode:
 class TestSysPathHead:
     def test_keeps_script_dir_and_pythonpath(self, monkeypatch):
         monkeypatch.setenv("PYTHONPATH", os.pathsep.join(["/a", "", "/b"]))
-        path = ["/script", "/a", "/b", "/stdlib", "/site-packages"]
-        expected = path[1:3] if sys.flags.safe_path else path[:3]
-        assert plugin._sys_path_head(path) == expected
+        script = [] if sys.flags.safe_path else ["/script"]
+        path = [*script, "/a", "/b", "/stdlib", "/site-packages"]
+        assert plugin._sys_path_head(path) == [*script, "/a", "/b"]
+
+    def test_duplicate_pythonpath_entries(self, monkeypatch):
+        monkeypatch.setenv("PYTHONPATH", os.pathsep.join(["/a", "/a", "/a"]))
+        script = [] if sys.flags.safe_path else ["/script"]
+        path = [*script, "/a", "/stdlib.zip", "/stdlib", "/site-packages"]
+        assert plugin._sys_path_head(path) == [*script, "/a"]
 
     def test_without_pythonpath(self, monkeypatch):
         monkeypatch.delenv("PYTHONPATH", raising=False)

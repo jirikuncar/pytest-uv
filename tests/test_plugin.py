@@ -1,311 +1,243 @@
-"""Unit tests for pytest_uv.plugin."""
+"""Unit tests for pytest_uv.plugin (no uv calls: envs are faked)."""
 
 from __future__ import annotations
 
-import warnings
-from unittest.mock import MagicMock, patch
+import os
+import sys
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+import xdist.plugin
+import xdist.workermanage
 
-from pytest_uv.plugin import (
-    _build_tx_specs,
-    pytest_addoption,
-    pytest_configure,
-    pytest_configure_node,
-)
+from pytest_uv import plugin
+from pytest_uv.envs import Env
 
 
-class TestAddOption:
-    def test_registers_option(self):
-        parser = MagicMock()
-        group = MagicMock()
-        parser.getgroup.return_value = group
-
-        pytest_addoption(parser)
-
-        parser.getgroup.assert_called_once_with("uv", "Multi-version testing with uv")
-        group.addoption.assert_called_once()
-        args, kwargs = group.addoption.call_args
-        assert args[0] == "--python-versions"
-        assert kwargs["dest"] == "python_versions"
+@pytest.fixture
+def project(pytester):
+    pytester.makepyprojecttoml(
+        """
+        [project]
+        name = "demo"
+        requires-python = ">=3.11"
+        """
+    )
+    return pytester
 
 
-def _make_controller_config(**overrides):
-    """Create a mock config that looks like a controller (no workerinput)."""
-    config = MagicMock()
-    # MagicMock auto-creates any attribute, so hasattr(config, "workerinput")
-    # is always True.  Delete it so the worker guard doesn't trigger.
-    del config.workerinput
-    for k, v in overrides.items():
-        setattr(config, k, v)
-    return config
+@pytest.fixture
+def fake_envs(monkeypatch):
+    """Replace prepare_envs; records its arguments and returns fake envs."""
+    calls = []
+
+    def prepare(versions, settings, *, uv, log):
+        calls.append(SimpleNamespace(versions=versions, settings=settings, log=log))
+        return [
+            Env(
+                version=v,
+                python=settings.venv_dir / f"py{v}" / "bin" / "python",
+                full_version=f"{v}.1",
+                sys_path=(f"/venvs/py{v}/lib/python{v}", f"/venvs/py{v}/site-packages"),
+            )
+            for v in versions
+        ]
+
+    monkeypatch.setattr(plugin, "prepare_envs", prepare)
+    monkeypatch.setenv("UV", "uv")
+    return calls
 
 
-class TestPytestConfigure:
-    @patch("pytest_uv.plugin.prepare_envs")
-    @patch("pytest_uv.plugin.resolve_versions")
-    @patch("pytest_uv.plugin._load_pyproject")
-    def test_noop_without_flag(self, mock_load, mock_resolve, mock_prepare):
-        config = _make_controller_config()
-        config.getoption.return_value = None
+@pytest.fixture
+def restore_xdist_sys_path():
+    saved = list(xdist.workermanage._sys_path)
+    yield
+    xdist.workermanage._sys_path[:] = saved
 
-        pytest_configure(config)
 
-        mock_load.assert_not_called()
-        mock_resolve.assert_not_called()
-        mock_prepare.assert_not_called()
+class TestOptionValidation:
+    @pytest.mark.parametrize(
+        ("args", "message"),
+        [
+            (["-n", "2"], "-n/--numprocesses cannot be combined"),
+            (["-n", "auto"], "-n/--numprocesses cannot be combined"),
+            (["--dist", "load"], "--dist load cannot be combined"),
+            (["--dist", "loadscope"], "--dist loadscope cannot be combined"),
+            (["--tx", "popen"], "--tx cannot be combined"),
+            (["--pdb"], "--pdb does not work"),
+            (["-p", "no:xdist"], "requires pytest-xdist"),
+        ],
+    )
+    def test_rejected(self, project, args, message):
+        result = project.runpytest("--python-versions=3.12", *args)
+        assert result.ret == pytest.ExitCode.USAGE_ERROR
+        result.stderr.fnmatch_lines([f"*{message}*"])
 
-    @patch("pytest_uv.plugin.prepare_envs")
-    @patch("pytest_uv.plugin.resolve_versions")
-    @patch("pytest_uv.plugin._load_pyproject")
-    def test_noop_on_worker(self, mock_load, mock_resolve, mock_prepare):
-        config = MagicMock()  # MagicMock has workerinput → looks like a worker
-        config.getoption.return_value = "3.12"
-
-        pytest_configure(config)
-
-        mock_load.assert_not_called()
-        mock_resolve.assert_not_called()
-        mock_prepare.assert_not_called()
-
-    @patch("pytest_uv.plugin.prepare_envs")
-    @patch("pytest_uv.plugin.resolve_versions")
-    @patch("pytest_uv.plugin._load_pyproject")
-    def test_defaults_dist_each(self, mock_load, mock_resolve, mock_prepare):
-        mock_load.return_value = {}
-        mock_resolve.return_value = ["3.12"]
-        mock_prepare.return_value = ["/path/to/py3.12"]
-
-        config = _make_controller_config()
-        config.getoption.return_value = "3.12"
-        config.option.dist = "no"
-        config.option.numprocesses = None
-
-        pytest_configure(config)
-
+    @pytest.mark.parametrize("args", [[], ["-n", "0"], ["--dist", "each"]])
+    def test_accepted(self, project, fake_envs, restore_xdist_sys_path, args):
+        config = project.parseconfigure("--python-versions=3.12", *args)
         assert config.option.dist == "each"
+        assert len(config.option.tx) == 1
 
-    @patch("pytest_uv.plugin.prepare_envs")
-    @patch("pytest_uv.plugin.resolve_versions")
-    @patch("pytest_uv.plugin._load_pyproject")
-    def test_respects_explicit_dist(self, mock_load, mock_resolve, mock_prepare):
-        mock_load.return_value = {}
-        mock_resolve.return_value = ["3.12"]
-        mock_prepare.return_value = ["/path/to/py3.12"]
+    def test_plain_xdist_unaffected(self, project, fake_envs):
+        project.makepyfile("def test_a(): pass\ndef test_b(): pass\n")
+        result = project.runpytest("-n", "2")
+        result.assert_outcomes(passed=2)
+        assert fake_envs == []
 
-        config = _make_controller_config()
-        config.getoption.return_value = "3.12"
-        config.option.dist = "load"
-        config.option.numprocesses = None
+    def test_bad_version_is_usage_error(self, project, fake_envs):
+        result = project.runpytest("--python-versions=nope")
+        assert result.ret == pytest.ExitCode.USAGE_ERROR
+        result.stderr.fnmatch_lines(["*invalid Python version 'nope'*"])
 
-        pytest_configure(config)
+    def test_declared_without_config(self, project, fake_envs):
+        result = project.runpytest("--python-versions=declared")
+        assert result.ret == pytest.ExitCode.USAGE_ERROR
+        result.stderr.fnmatch_lines(["*requires [[]tool.pytest-uv[]].versions*"])
 
-        assert config.option.dist == "load"
+    def test_no_versions_matched(self, project, fake_envs, monkeypatch):
+        monkeypatch.setattr(plugin, "resolve_versions", lambda *a: [])
+        result = project.runpytest("--python-versions=auto")
+        assert result.ret == pytest.ExitCode.USAGE_ERROR
+        result.stderr.fnmatch_lines(["*no Python versions matched*"])
 
-    @patch("pytest_uv.plugin.prepare_envs")
-    @patch("pytest_uv.plugin.resolve_versions")
-    @patch("pytest_uv.plugin._load_pyproject")
-    def test_tx_specs_generated(self, mock_load, mock_resolve, mock_prepare):
-        mock_load.return_value = {}
-        mock_resolve.return_value = ["3.11", "3.12", "3.13"]
-        mock_prepare.return_value = [
-            "/venvs/py3.11/bin/python",
-            "/venvs/py3.12/bin/python",
-            "/venvs/py3.13/bin/python",
-        ]
 
-        config = _make_controller_config()
-        config.getoption.return_value = "3.11,3.12,3.13"
-        config.option.dist = "no"
-        config.option.numprocesses = None
-
-        pytest_configure(config)
-
+class TestConfigure:
+    def test_one_worker_per_version(self, project, fake_envs, restore_xdist_sys_path):
+        config = project.parseconfigure("--python-versions=3.13,3.11")
+        venvs = project.path / ".pytest-uv"
         assert config.option.tx == [
-            "popen//python=/venvs/py3.11/bin/python",
-            "popen//python=/venvs/py3.12/bin/python",
-            "popen//python=/venvs/py3.13/bin/python",
+            f"popen//python={venvs / 'py3.11' / 'bin' / 'python'}",
+            f"popen//python={venvs / 'py3.13' / 'bin' / 'python'}",
         ]
+        assert config.option.dist == "each"
+        assert fake_envs[0].versions == ["3.11", "3.13"]
 
-    @patch("pytest_uv.plugin.prepare_envs")
-    @patch("pytest_uv.plugin.resolve_versions")
-    @patch("pytest_uv.plugin._load_pyproject")
-    def test_raises_on_no_versions(self, mock_load, mock_resolve, mock_prepare):
-        mock_load.return_value = {}
-        mock_resolve.return_value = []
+    def test_paths_resolve_from_rootdir(
+        self, project, fake_envs, restore_xdist_sys_path, monkeypatch
+    ):
+        sub = project.mkdir("tests")
+        monkeypatch.chdir(sub)
+        project.parseconfigure("--python-versions=3.12")
+        settings = fake_envs[0].settings
+        assert settings.root == project.path
+        assert settings.venv_dir == project.path / ".pytest-uv"
 
-        config = _make_controller_config()
-        config.getoption.return_value = "auto"
+    def test_venv_dir_setting(self, pytester, fake_envs, restore_xdist_sys_path):
+        pytester.makepyprojecttoml('[tool.pytest-uv]\nvenv-dir = "build/envs"\n')
+        pytester.parseconfigure("--python-versions=3.12")
+        assert fake_envs[0].settings.venv_dir == pytester.path / "build" / "envs"
 
-        with pytest.raises(pytest.UsageError, match="No matching Python versions"):
-            pytest_configure(config)
+    def test_log_only_when_verbose(self, project, fake_envs, restore_xdist_sys_path):
+        project.parseconfigure("--python-versions=3.12")
+        project.parseconfigure("--python-versions=3.12", "-v")
+        assert fake_envs[0].log is None
+        assert callable(fake_envs[1].log)
 
-    @patch("pytest_uv.plugin.prepare_envs")
-    @patch("pytest_uv.plugin.resolve_versions")
-    @patch("pytest_uv.plugin._load_pyproject")
-    def test_stores_version_mapping(self, mock_load, mock_resolve, mock_prepare):
-        mock_load.return_value = {}
-        mock_resolve.return_value = ["3.12", "3.13"]
-        mock_prepare.return_value = [
-            "/venvs/py3.12/bin/python",
-            "/venvs/py3.13/bin/python",
-        ]
+    def test_collect_only_skips_env_preparation(self, project, fake_envs):
+        result = project.runpytest("--python-versions=3.12,3.13", "--collect-only")
+        assert result.ret == pytest.ExitCode.NO_TESTS_COLLECTED
+        result.stdout.fnmatch_lines(["pytest-uv: 3.12, 3.13"])
+        assert fake_envs == []
 
-        config = _make_controller_config()
-        config.getoption.return_value = "3.12,3.13"
-        config.option.dist = "no"
-        config.option.numprocesses = None
-
-        pytest_configure(config)
-
-        assert config._multipy_versions == {
-            "/venvs/py3.12/bin/python": "3.12",
-            "/venvs/py3.13/bin/python": "3.13",
-        }
-
-    @patch("pytest_uv.plugin.prepare_envs")
-    @patch("pytest_uv.plugin.resolve_versions")
-    @patch("pytest_uv.plugin._load_pyproject")
-    def test_numprocesses_set_to_zero(self, mock_load, mock_resolve, mock_prepare):
-        mock_load.return_value = {}
-        mock_resolve.return_value = ["3.12"]
-        mock_prepare.return_value = ["/path/to/py3.12"]
-
-        config = _make_controller_config()
-        config.getoption.return_value = "3.12"
-        config.option.dist = "no"
-        config.option.numprocesses = None
-
-        pytest_configure(config)
-
-        assert config.option.numprocesses == 0
+    def test_noop_on_worker(self, project, fake_envs):
+        config = project.parseconfig("--python-versions=3.12")
+        config.workerinput = {"workerid": "gw0"}
+        plugin.pytest_configure(config)
+        assert fake_envs == []
 
 
-class TestBuildTxSpecs:
-    def test_no_n_flag_one_per_version(self):
-        config = MagicMock()
-        config.option.numprocesses = None
-
-        paths = ["/py3.11/bin/python", "/py3.12/bin/python"]
-        versions = ["3.11", "3.12"]
-        result = _build_tx_specs(config, paths, versions)
-
-        assert result == [
-            "popen//python=/py3.11/bin/python",
-            "popen//python=/py3.12/bin/python",
-        ]
-
-    @patch("os.cpu_count", return_value=8)
-    def test_n_auto_uses_max_of_cpu_and_versions(self, mock_cpu):
-        config = MagicMock()
-        config.option.numprocesses = "auto"
-
-        paths = ["/py3.11/bin/python", "/py3.12/bin/python"]
-        versions = ["3.11", "3.12"]
-        result = _build_tx_specs(config, paths, versions)
-
-        # 8 CPUs > 2 versions, so 8 workers, round-robin
-        assert len(result) == 8
-        assert config.option.numprocesses == 8
-
-    @patch("os.cpu_count", return_value=2)
-    def test_n_auto_at_least_num_versions(self, mock_cpu):
-        config = MagicMock()
-        config.option.numprocesses = "auto"
-
-        paths = ["/py3.11/bin/python", "/py3.12/bin/python", "/py3.13/bin/python"]
-        versions = ["3.11", "3.12", "3.13"]
-        result = _build_tx_specs(config, paths, versions)
-
-        # 2 CPUs < 3 versions, so 3 workers (one per version)
-        assert len(result) == 3
-        assert config.option.numprocesses == 3
-
-    def test_n_greater_than_versions_round_robin(self):
-        config = MagicMock()
-        config.option.numprocesses = 6
-
-        paths = ["/py3.11/bin/python", "/py3.12/bin/python"]
-        versions = ["3.11", "3.12"]
-        result = _build_tx_specs(config, paths, versions)
-
-        assert len(result) == 6
-        # Round-robin: 3.11, 3.12, 3.11, 3.12, 3.11, 3.12
-        assert result == [
-            "popen//python=/py3.11/bin/python",
-            "popen//python=/py3.12/bin/python",
-            "popen//python=/py3.11/bin/python",
-            "popen//python=/py3.12/bin/python",
-            "popen//python=/py3.11/bin/python",
-            "popen//python=/py3.12/bin/python",
-        ]
-        assert config.option.numprocesses == 6
-
-    def test_n_less_than_versions_warns(self):
-        config = MagicMock()
-        config.option.numprocesses = 2
-
-        paths = ["/py3.11/bin/python", "/py3.12/bin/python", "/py3.13/bin/python"]
-        versions = ["3.11", "3.12", "3.13"]
-
-        with warnings.catch_warnings(record=True) as w:
-            warnings.simplefilter("always")
-            result = _build_tx_specs(config, paths, versions)
-
-        # Should warn
-        assert len(w) == 1
-        assert "less than the number of Python versions" in str(w[0].message)
-
-        # Still creates one per version (upgraded to 3)
-        assert len(result) == 3
-        assert config.option.numprocesses == 3
-
-    def test_n_equal_to_versions(self):
-        config = MagicMock()
-        config.option.numprocesses = 3
-
-        paths = ["/py3.11/bin/python", "/py3.12/bin/python", "/py3.13/bin/python"]
-        versions = ["3.11", "3.12", "3.13"]
-        result = _build_tx_specs(config, paths, versions)
-
-        assert len(result) == 3
-        assert result == [
-            "popen//python=/py3.11/bin/python",
-            "popen//python=/py3.12/bin/python",
-            "popen//python=/py3.13/bin/python",
-        ]
+def _node(config, python):
+    return SimpleNamespace(
+        config=config,
+        gateway=SimpleNamespace(spec=SimpleNamespace(python=python)),
+        workerinput={},
+    )
 
 
 class TestConfigureNode:
-    def test_injects_version(self):
-        node = MagicMock()
-        node.config._multipy_versions = {
-            "/venvs/py3.12/bin/python": "3.12",
-        }
-        node.gateway.spec.python = "/venvs/py3.12/bin/python"
-        node.workerinput = {}
+    def test_sends_worker_venv_sys_path(
+        self, project, fake_envs, restore_xdist_sys_path, monkeypatch
+    ):
+        monkeypatch.delenv("PYTHONPATH", raising=False)
+        controller = list(xdist.workermanage._sys_path)
+        config = project.parseconfigure("--python-versions=3.11,3.12")
+        python = config.option.tx[1].removeprefix("popen//python=")
 
-        pytest_configure_node(node)
+        node = _node(config, python)
+        plugin.pytest_configure_node(node)
 
         assert node.workerinput["python_version"] == "3.12"
+        head = [] if sys.flags.safe_path else controller[:1]
+        assert xdist.workermanage._sys_path == [
+            *head,
+            "/venvs/py3.12/lib/python3.12",
+            "/venvs/py3.12/site-packages",
+        ]
+        assert xdist.workermanage._sys_path is xdist.plugin._sys_path
 
-    def test_unknown_path_sets_unknown(self):
-        node = MagicMock()
-        node.config._multipy_versions = {
-            "/venvs/py3.12/bin/python": "3.12",
-        }
-        node.gateway.spec.python = "/some/other/python"
-        node.workerinput = {}
+        config._ensure_unconfigure()
+        assert xdist.workermanage._sys_path == controller
 
-        pytest_configure_node(node)
+    def test_unknown_node_untouched(self, project, fake_envs, restore_xdist_sys_path):
+        before = list(xdist.workermanage._sys_path)
+        config = project.parseconfigure("--python-versions=3.12")
+        node = _node(config, "/some/other/python")
+        plugin.pytest_configure_node(node)
+        assert node.workerinput == {}
+        assert xdist.workermanage._sys_path == before
 
-        assert node.workerinput["python_version"] == "unknown"
+    def test_without_plugin_active(self, project):
+        config = project.parseconfigure()
+        node = _node(config, sys.executable)
+        plugin.pytest_configure_node(node)
+        assert node.workerinput == {}
 
-    def test_noop_without_multipy(self):
-        node = MagicMock(spec=["config", "gateway", "workerinput"])
-        node.config = MagicMock(spec=[])  # No _multipy_versions attribute
-        node.workerinput = {}
 
-        # Should not raise
-        pytest_configure_node(node)
-        assert "python_version" not in node.workerinput
+class TestSysPathHead:
+    def test_keeps_script_dir_and_pythonpath(self, monkeypatch):
+        monkeypatch.setenv("PYTHONPATH", os.pathsep.join(["/a", "", "/b"]))
+        path = ["/script", "/a", "/b", "/stdlib", "/site-packages"]
+        expected = path[1:3] if sys.flags.safe_path else path[:3]
+        assert plugin._sys_path_head(path) == expected
+
+    def test_without_pythonpath(self, monkeypatch):
+        monkeypatch.delenv("PYTHONPATH", raising=False)
+        expected = [] if sys.flags.safe_path else ["/script"]
+        assert plugin._sys_path_head(["/script", "/stdlib"]) == expected
+
+
+class TestPythonVersionFixture:
+    def test_none_without_plugin(self, pytester):
+        pytester.makepyfile(
+            "def test_it(python_version):\n    assert python_version is None\n"
+        )
+        pytester.runpytest().assert_outcomes(passed=1)
+
+    def test_reads_workerinput(self):
+        config = SimpleNamespace(workerinput={"python_version": "3.13"})
+        assert plugin._worker_python_version(config) == "3.13"
+
+
+class TestReportHeader:
+    def test_lists_full_versions(self, project, fake_envs, restore_xdist_sys_path):
+        config = project.parseconfigure("--python-versions=3.12,3.13")
+        assert plugin.pytest_report_header(config) == (
+            "pytest-uv: 3.12 (3.12.1), 3.13 (3.13.1)"
+        )
+
+    def test_absent_without_flag(self, project):
+        assert plugin.pytest_report_header(project.parseconfigure()) is None
+
+
+def test_find_uv_prefers_env(monkeypatch):
+    monkeypatch.setenv("UV", "/custom/uv")
+    assert plugin._find_uv() == "/custom/uv"
+
+
+def test_find_uv_missing(monkeypatch):
+    monkeypatch.delenv("UV", raising=False)
+    monkeypatch.setenv("PATH", str(Path("/nonexistent")))
+    with pytest.raises(pytest.UsageError, match="uv executable not found"):
+        plugin._find_uv()

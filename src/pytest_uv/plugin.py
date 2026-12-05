@@ -1,22 +1,32 @@
-"""pytest plugin: hooks for multi-version testing with uv and xdist."""
+"""pytest plugin: run the test suite once per Python version via uv and xdist."""
 
 from __future__ import annotations
 
 import os
-import warnings
-from itertools import cycle
+import shutil
+import sys
+import threading
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import pytest
+import tomllib
 
-from .envs import prepare_envs
+from .envs import Env, Log, Settings, prepare_envs
 from .resolver import resolve_versions
 
-try:
-    import tomllib
-except ModuleNotFoundError:
-    import tomli as tomllib  # type: ignore[no-redef]
+
+@dataclass
+class _State:
+    versions: list[str]
+    envs: dict[str, Env] = field(default_factory=dict)
+    sys_path_head: list[str] = field(default_factory=list)
+    xdist_sys_path: list[str] | None = None
+    original_sys_path: list[str] = field(default_factory=list)
+
+
+_STATE = pytest.StashKey[_State]()
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -25,126 +35,194 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         "--python-versions",
         dest="python_versions",
         default=None,
+        metavar="VERSIONS",
         help=(
-            "Run tests across multiple Python versions via xdist. "
-            "Modes: 'auto' (from requires-python), 'declared' (from config), "
-            "or explicit like '3.11,3.12,3.13'. "
-            "Requires pytest-xdist. Use --dist/-n to control distribution."
+            "Run the whole test suite once per Python version, each in its own "
+            "uv-managed venv and xdist worker. VERSIONS is 'auto' (installed "
+            "versions matching requires-python), 'declared' ([tool.pytest-uv] "
+            "versions) or a list like '3.12,3.13'. Not combinable with -n or "
+            "--dist other than 'each'."
         ),
     )
 
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_configure(config: pytest.Config) -> None:
-    """Resolve Python versions, prepare venvs, and inject xdist --tx specs.
+    """Resolve versions, prepare venvs and point xdist at them.
 
-    Must run tryfirst so the tx/dist values are visible when xdist's own
-    pytest_configure(trylast) calls _is_distribution_mode().
+    Runs tryfirst so ``tx``/``dist`` are set before xdist's trylast
+    ``pytest_configure`` decides whether to start a distributed session.
+    xdist's ``pytest_cmdline_main`` has already run, so ``-n`` is resolved.
     """
-    # No-op on xdist workers — only the controller prepares envs.
     if hasattr(config, "workerinput"):
         return
-
     mode = config.getoption("python_versions", default=None)
     if mode is None:
         return
 
-    pyproject = _load_pyproject()
-    versions = resolve_versions(mode, pyproject)
+    _check_options(config)
+    root = config.rootpath
+    pyproject = _load_pyproject(root)
+    settings = Settings.from_pyproject(pyproject, root)
+    uv = _find_uv()
+    try:
+        versions = resolve_versions(mode, pyproject, uv)
+    except ValueError as exc:
+        raise pytest.UsageError(f"pytest-uv: {exc}") from exc
     if not versions:
-        raise pytest.UsageError("No matching Python versions found")
-
-    venv_dir = (
-        pyproject.get("tool", {}).get("pytest-uv", {}).get("venv-dir", ".pytest-uv")
-    )
-    python_paths = prepare_envs(versions, venv_dir, pyproject)
-
-    # Build version -> python_path mapping
-    version_map = dict(zip(python_paths, versions))
-
-    # Determine number of workers and build tx specs
-    tx_specs = _build_tx_specs(config, python_paths, versions)
-
-    config.option.tx = tx_specs
-
-    # Default to --dist each if user didn't explicitly set it
-    if getattr(config.option, "dist", "no") == "no":
-        config.option.dist = "each"
-
-    # Neutralise numprocesses so xdist's pytest_cmdline_main does NOT
-    # overwrite our tx specs with generic ["popen"] * N.
-    config.option.numprocesses = 0
-
-    # Store version mapping for worker metadata (path -> version)
-    config._multipy_versions = version_map  # type: ignore[attr-defined]
-
-
-def _build_tx_specs(
-    config: pytest.Config,
-    python_paths: list[str],
-    versions: list[str],
-) -> list[str]:
-    """Build the list of xdist --tx specs based on -n and version count.
-
-    Sharding strategy:
-    - Without -n: one tx spec per version (--dist each runs all tests on each).
-    - -n auto: at least one runner per version. Extra runners (up to CPU count)
-      are distributed round-robin across versions.
-    - -n N where N >= num_versions: N runners distributed round-robin.
-    - -n N where N < num_versions: warn, but still create one spec per version
-      so every version is tested (xdist will manage sequentially).
-    """
-    num_versions = len(versions)
-    numprocesses = getattr(config.option, "numprocesses", None)
-
-    if numprocesses is None:
-        # No -n flag: one worker per version
-        return [f"popen//python={path}" for path in python_paths]
-
-    if numprocesses == "auto":
-        # -n auto: use CPU count, but at least num_versions
-        cpu_count = os.cpu_count() or 1
-        num_workers = max(cpu_count, num_versions)
-    else:
-        num_workers = int(numprocesses)
-
-    if num_workers < num_versions:
-        warnings.warn(
-            f"pytest-uv: -n {num_workers} is less than the number of Python "
-            f"versions ({num_versions}). Each version will still get a runner, "
-            f"but xdist will run them sequentially as runners finish. "
-            f"Use -n auto or -n {num_versions}+ for full parallelism.",
-            UserWarning,
-            stacklevel=2,
+        raise pytest.UsageError(
+            f"pytest-uv: no Python versions matched --python-versions={mode}"
         )
-        # Still give each version a runner
-        num_workers = num_versions
 
-    # Distribute runners round-robin across versions
-    tx_specs = []
-    path_cycle = cycle(python_paths)
-    for _ in range(num_workers):
-        path = next(path_cycle)
-        tx_specs.append(f"popen//python={path}")
+    state = _State(versions=versions)
+    config.stash[_STATE] = state
+    if config.option.collectonly:
+        return
 
-    # Override numprocesses so xdist doesn't add its own generic specs
-    config.option.numprocesses = num_workers
+    xdist_sys_path = _xdist_sys_path()
+    envs = prepare_envs(versions, settings, uv=uv, log=_make_log(config))
+    state.envs = {str(env.python): env for env in envs}
+    state.xdist_sys_path = xdist_sys_path
+    state.original_sys_path = list(xdist_sys_path)
+    state.sys_path_head = _sys_path_head(state.original_sys_path)
 
-    return tx_specs
+    config.option.tx = [f"popen//python={env.python}" for env in envs]
+    config.option.dist = "each"
+
+
+def _check_options(config: pytest.Config) -> None:
+    if not config.pluginmanager.hasplugin("xdist"):
+        raise pytest.UsageError(
+            "pytest-uv: --python-versions requires pytest-xdist "
+            "(is it disabled with -p no:xdist?)"
+        )
+    if config.getoption("numprocesses", None):
+        raise pytest.UsageError(
+            "pytest-uv: -n/--numprocesses cannot be combined with "
+            "--python-versions, which starts one worker per version and runs "
+            "every test on each (--dist each). Remove -n, or pass -n 0 to "
+            "override it from addopts."
+        )
+    dist = config.getoption("dist", "no")
+    if dist not in ("no", "each"):
+        raise pytest.UsageError(
+            f"pytest-uv: --dist {dist} cannot be combined with "
+            "--python-versions, which always uses --dist each."
+        )
+    if config.getoption("tx", None):
+        raise pytest.UsageError(
+            "pytest-uv: --tx cannot be combined with --python-versions, "
+            "which creates one worker per version itself."
+        )
+    if config.getoption("usepdb", False):
+        raise pytest.UsageError(
+            "pytest-uv: --pdb does not work in xdist workers. Run a single "
+            "version without the plugin instead: "
+            "uv run --python 3.X pytest -p no:uv --pdb"
+        )
+
+
+def _xdist_sys_path() -> list[str]:
+    """The list xdist sends to popen workers as their ``sys.path``.
+
+    xdist (3.0 to at least 3.8) freezes the controller's ``sys.path`` in
+    ``xdist.plugin._sys_path`` and ``WorkerController.setup`` sends it to
+    every popen worker right after ``pytest_configure_node``. We rewrite it
+    in place per node so each worker keeps its own venv's ``sys.path``.
+    """
+    import xdist.workermanage
+
+    value = getattr(xdist.workermanage, "_sys_path", None)
+    if not isinstance(value, list):
+        raise pytest.UsageError(
+            "pytest-uv: unsupported pytest-xdist version (no "
+            "xdist.workermanage._sys_path); workers cannot be isolated."
+        )
+    return value
+
+
+def _sys_path_head(controller_sys_path: list[str]) -> list[str]:
+    """Entries the controller has on top of its environment.
+
+    That is the script directory (or cwd for ``python -m pytest``) and
+    ``PYTHONPATH``, which workers should keep; the rest is replaced by the
+    worker venv's own paths.
+    """
+    count = 0 if sys.flags.safe_path else 1
+    if not sys.flags.ignore_environment:
+        pythonpath = os.environ.get("PYTHONPATH", "")
+        count += len([p for p in pythonpath.split(os.pathsep) if p])
+    return controller_sys_path[:count]
 
 
 def pytest_configure_node(node: Any) -> None:
-    """Inject python_version into workerinput for each xdist worker."""
-    multipy = getattr(node.config, "_multipy_versions", None)
-    if multipy:
-        python_path = node.gateway.spec.python
-        node.workerinput["python_version"] = multipy.get(python_path, "unknown")
+    """Give the worker its version and its venv's ``sys.path``."""
+    state = node.config.stash.get(_STATE, None)
+    if state is None or state.xdist_sys_path is None:
+        return
+    env = state.envs.get(str(node.gateway.spec.python))
+    if env is None:
+        return
+    node.workerinput["python_version"] = env.version
+    state.xdist_sys_path[:] = [*state.sys_path_head, *env.sys_path]
 
 
-def _load_pyproject() -> dict[str, Any]:
-    """Load and parse pyproject.toml from the current directory."""
-    path = Path("pyproject.toml")
+def pytest_unconfigure(config: pytest.Config) -> None:
+    state = config.stash.get(_STATE, None)
+    if state is not None and state.xdist_sys_path is not None:
+        state.xdist_sys_path[:] = state.original_sys_path
+
+
+def pytest_report_header(config: pytest.Config) -> str | None:
+    state = config.stash.get(_STATE, None)
+    if state is None:
+        return None
+    if state.envs:
+        listed = [f"{e.version} ({e.full_version})" for e in state.envs.values()]
+    else:
+        listed = state.versions
+    return "pytest-uv: " + ", ".join(listed)
+
+
+@pytest.fixture(scope="session")
+def python_version(request: pytest.FixtureRequest) -> str | None:
+    """The version this worker was started for (e.g. ``"3.13"``).
+
+    ``None`` when not running under ``--python-versions``.
+    """
+    return _worker_python_version(request.config)
+
+
+def _worker_python_version(config: Any) -> str | None:
+    workerinput = getattr(config, "workerinput", None)
+    if workerinput is None:
+        return None
+    return workerinput.get("python_version")
+
+
+def _make_log(config: pytest.Config) -> Log | None:
+    if config.option.verbose <= 0:
+        return None
+    lock = threading.Lock()
+
+    def log(line: str) -> None:
+        with lock:
+            sys.stderr.write(line + "\n")
+            sys.stderr.flush()
+
+    return log
+
+
+def _find_uv() -> str:
+    uv = os.environ.get("UV") or shutil.which("uv")
+    if not uv:
+        raise pytest.UsageError("pytest-uv: uv executable not found on PATH")
+    return uv
+
+
+def _load_pyproject(root: Path) -> dict[str, Any]:
+    path = root / "pyproject.toml"
     if not path.exists():
         return {}
-    with open(path, "rb") as f:
+    with path.open("rb") as f:
         return tomllib.load(f)

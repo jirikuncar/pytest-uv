@@ -2,6 +2,8 @@ import shutil
 
 import pytest
 
+pytest_plugins = ["pytester"]
+
 collect_ignore_glob = ["fixtures/*"]
 
 

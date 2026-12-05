@@ -1,25 +1,38 @@
-"""Verification test: 3 parametrized tests that report their Python version."""
+"""Checks that run on every worker: version, isolation and plugin wiring."""
 
 import sys
+from pathlib import Path
+
+import pytest
 
 
 def test_version_info():
-    """Verify the Python version is one of 3.12, 3.13, or 3.14."""
-    assert sys.version_info[:2] >= (3, 12)
+    assert sys.version_info[:2] >= (3, 11)
 
 
-def test_feature_detection():
-    """Test version-dependent feature detection."""
-    if sys.version_info >= (3, 13):
-        # f-string grammar relaxation
-        assert True
-    else:
-        assert True
+def test_python_version_fixture(python_version):
+    assert python_version == f"{sys.version_info.major}.{sys.version_info.minor}"
 
 
-def test_version_string():
-    """Report the version string."""
-    version = (
-        f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
-    )
-    assert len(version) > 0
+@pytest.mark.parametrize("module", ["pytest", "_pytest", "pluggy", "xdist"])
+def test_third_party_from_worker_venv(module):
+    imported = __import__(module)
+    assert (
+        Path(imported.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())
+    ), f"{module} imported from {imported.__file__}, outside {sys.prefix}"
+
+
+def test_no_foreign_site_packages():
+    prefix = Path(sys.prefix).resolve()
+    foreign = [
+        p
+        for p in sys.path
+        if "site-packages" in p and not Path(p).resolve().is_relative_to(prefix)
+    ]
+    assert not foreign
+
+
+def test_project_package_importable():
+    import mylib
+
+    assert mylib.get_feature()

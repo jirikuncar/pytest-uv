@@ -1,150 +1,177 @@
-"""Integration tests: require uv and multiple Python versions installed."""
+"""End-to-end tests: run pytest --python-versions on the sample project.
+
+Each test copies tests/fixtures/sample_project to a temp dir and runs the
+plugin from this repo's environment (``sys.executable -m pytest``), so real uv
+venvs are created. Needs uv and at least two installed Pythons matching the
+sample project's requires-python.
+"""
 
 from __future__ import annotations
 
+import json
+import os
+import re
 import shutil
 import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
+import tomllib
+from packaging.specifiers import SpecifierSet
 
-FIXTURES = Path(__file__).parent / "fixtures" / "sample_project"
+from pytest_uv.envs import STAMP_NAME
+from pytest_uv.resolver import get_installed_versions
+
+FIXTURE = Path(__file__).parent / "fixtures" / "sample_project"
+TIMEOUT = 240
+SAMPLE_TESTS = 10
 
 
-def _has_uv() -> bool:
-    return shutil.which("uv") is not None
-
-
-def _installed_versions() -> list[str]:
-    """Get minor versions available from uv."""
-    if not _has_uv():
+def _compatible_versions() -> list[str]:
+    if not shutil.which("uv"):
         return []
+    with (FIXTURE / "pyproject.toml").open("rb") as f:
+        spec = SpecifierSet(tomllib.load(f)["project"]["requires-python"])
     try:
-        result = subprocess.run(
-            ["uv", "python", "list", "--only-installed"],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-    except (subprocess.CalledProcessError, FileNotFoundError):
+        installed = get_installed_versions(shutil.which("uv"))
+    except (OSError, subprocess.CalledProcessError):
         return []
-
-    from pytest_uv.resolver import parse_uv_python_list
-
-    versions = parse_uv_python_list(result.stdout)
-    return sorted(
-        {f"{v.major}.{v.minor}" for v in versions},
-        key=lambda v: tuple(int(x) for x in v.split(".")),
-    )
+    minors = {(v.major, v.minor) for v in installed if v in spec}
+    return [f"{major}.{minor}" for major, minor in sorted(minors)]
 
 
-def _at_least_two_versions() -> bool:
-    return len(_installed_versions()) >= 2
+VERSIONS = _compatible_versions()[:2]
 
-
-pytestmark = pytest.mark.integration
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.skipif(
+        len(VERSIONS) < 2,
+        reason="needs uv and two installed Pythons matching the sample project",
+    ),
+]
 
 
 @pytest.fixture
 def sample_project(tmp_path):
-    """Copy the sample project to a temp dir and return its path."""
     dest = tmp_path / "sample_project"
-    shutil.copytree(FIXTURES, dest)
+    shutil.copytree(FIXTURE, dest)
     return dest
 
 
-@pytest.mark.skipif(not _has_uv(), reason="uv not installed")
-@pytest.mark.skipif(
-    not _at_least_two_versions(), reason="Need at least 2 Python versions"
-)
-class TestEndToEnd:
-    def test_e2e_explicit(self, sample_project):
-        versions = _installed_versions()[:2]
-        version_str = ",".join(versions)
+def run_pytest(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    return subprocess.run(
+        [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", *args],
+        cwd=cwd,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=TIMEOUT,
+    )
 
-        result = subprocess.run(
-            [
-                "uv",
-                "run",
-                "--isolated",
-                "pytest",
-                "--python-versions",
-                version_str,
-                "-v",
-            ],
-            cwd=sample_project,
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-        assert result.returncode == 0, (
-            f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
-        )
 
-    def test_each_worker_correct_python(self, sample_project):
-        versions = _installed_versions()[:2]
-        version_str = ",".join(versions)
+def assert_ok(result: subprocess.CompletedProcess[str]) -> None:
+    assert result.returncode == 0, f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
 
-        result = subprocess.run(
-            [
-                "uv",
-                "run",
-                "--isolated",
-                "pytest",
-                "--python-versions",
-                version_str,
-                "--dist",
-                "each",
-                "-v",
-            ],
-            cwd=sample_project,
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-        assert result.returncode == 0, (
-            f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
-        )
-        # Each version should appear in output
-        for v in versions:
-            assert f"py{v}" in result.stdout or v in result.stdout
 
-    def test_env_caching(self, sample_project):
-        versions = _installed_versions()[:1]
-        version_str = ",".join(versions)
+def passed(result: subprocess.CompletedProcess[str]) -> int:
+    match = re.search(r"(\d+) passed", result.stdout)
+    return int(match.group(1)) if match else 0
 
-        # First run - creates envs
-        result1 = subprocess.run(
-            [
-                "uv",
-                "run",
-                "--isolated",
-                "pytest",
-                "--python-versions",
-                version_str,
-                "-v",
-            ],
-            cwd=sample_project,
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-        assert result1.returncode == 0
 
-        # Second run - should reuse cached envs (faster)
-        result2 = subprocess.run(
-            [
-                "uv",
-                "run",
-                "--isolated",
-                "pytest",
-                "--python-versions",
-                version_str,
-                "-v",
-            ],
-            cwd=sample_project,
-            capture_output=True,
-            text=True,
-            timeout=120,
+def stamp(project: Path, version: str) -> dict:
+    return json.loads(
+        (project / ".pytest-uv" / f"py{version}" / STAMP_NAME).read_text()
+    )
+
+
+def test_every_test_runs_on_every_version(sample_project):
+    versions = ",".join(VERSIONS)
+    result = run_pytest(sample_project, f"--python-versions={versions}", "-rA")
+    assert_ok(result)
+    assert passed(result) == SAMPLE_TESTS * len(VERSIONS)
+    header = ", ".join(rf"{re.escape(v)} \({re.escape(v)}\.\d+\)" for v in VERSIONS)
+    assert re.search(rf"^pytest-uv: {header}$", result.stdout, re.M), result.stdout
+
+
+def test_workers_use_own_sys_path(sample_project):
+    """Isolation regression: xdist used to ship the controller's sys.path."""
+    result = run_pytest(
+        sample_project,
+        f"--python-versions={','.join(VERSIONS)}",
+        "tests/test_versions.py",
+    )
+    assert_ok(result)
+    for v in VERSIONS:
+        sys_path = stamp(sample_project, v)["sys_path"]
+        assert str(sample_project / "src") in sys_path
+        assert not any(p.startswith(sys.prefix) for p in sys_path)
+
+
+@pytest.mark.parametrize("args", [["-n", "2"], ["--dist", "load"]])
+def test_rejects_conflicting_distribution(sample_project, args):
+    result = run_pytest(sample_project, f"--python-versions={VERSIONS[0]}", *args)
+    assert result.returncode == pytest.ExitCode.USAGE_ERROR
+    assert "cannot be combined with --python-versions" in result.stderr
+    assert not (sample_project / ".pytest-uv").exists()
+
+
+def test_env_cache_and_stale_rebuild(sample_project):
+    version = VERSIONS[0]
+    assert_ok(run_pytest(sample_project, f"--python-versions={version}"))
+    first = stamp(sample_project, version)
+    stamp_file = sample_project / ".pytest-uv" / f"py{version}" / STAMP_NAME
+    mtime = stamp_file.stat().st_mtime_ns
+
+    assert_ok(run_pytest(sample_project, f"--python-versions={version}"))
+    assert stamp_file.stat().st_mtime_ns == mtime
+
+    pyproject = sample_project / "pyproject.toml"
+    pyproject.write_text(pyproject.read_text() + "\n# changed\n")
+    assert_ok(run_pytest(sample_project, f"--python-versions={version}"))
+    assert stamp(sample_project, version)["fingerprint"] != first["fingerprint"]
+
+
+def test_rebuilds_legacy_venv_dir(sample_project):
+    """A pre-existing venv dir without a valid stamp is recreated with --clear."""
+    version = VERSIONS[0]
+    env_dir = sample_project / ".pytest-uv" / f"py{version}"
+    env_dir.mkdir(parents=True)
+    (env_dir / ".multipy-stamp").write_text("0123456789abcdef")
+    (env_dir / "leftover.txt").write_text("x")
+    assert_ok(run_pytest(sample_project, f"--python-versions={version}"))
+    assert not (env_dir / "leftover.txt").exists()
+
+
+def test_run_from_subdirectory(sample_project):
+    result = run_pytest(sample_project / "tests", "--python-versions=auto", "-v")
+    assert_ok(result)
+    assert (sample_project / ".pytest-uv").is_dir()
+    assert not (sample_project / "tests" / ".pytest-uv").exists()
+    assert "[py" in result.stderr  # -v streams uv output
+
+
+def test_uv_lock_uses_sync(sample_project):
+    lock = subprocess.run(
+        [shutil.which("uv"), "lock"],
+        cwd=sample_project,
+        capture_output=True,
+        text=True,
+        timeout=TIMEOUT,
+    )
+    assert lock.returncode == 0, lock.stderr
+    result = run_pytest(sample_project, f"--python-versions={','.join(VERSIONS)}")
+    assert_ok(result)
+    assert not (sample_project / ".venv").exists()
+
+
+def test_concurrent_runs_share_venvs(sample_project):
+    versions = f"--python-versions={','.join(VERSIONS)}"
+    with ThreadPoolExecutor(2) as pool:
+        results = list(
+            pool.map(lambda _: run_pytest(sample_project, versions), range(2))
         )
-        assert result2.returncode == 0
+    for result in results:
+        assert_ok(result)

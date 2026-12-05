@@ -6,6 +6,12 @@
 [![Docs](https://github.com/jirikuncar/pytest-uv/actions/workflows/docs.yml/badge.svg)](https://jirikuncar.github.io/pytest-uv/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
+> [!WARNING]
+> pytest-uv is in early development (alpha). Options, configuration and behaviour may
+> change between releases without a deprecation period. Worker isolation relies on a
+> private pytest-xdist attribute, tested with xdist 3.0 to 3.8. Please
+> [report issues](https://github.com/jirikuncar/pytest-uv/issues).
+
 Run your test suite on every Python version you support, in one `pytest` command.
 
 pytest-uv builds a virtual environment per version with [uv](https://docs.astral.sh/uv/),

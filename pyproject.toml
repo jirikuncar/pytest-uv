@@ -14,7 +14,7 @@ authors = [
     {name = "Jiri Kuncar", email = "jiri.kuncar@gmail.com"},
 ]
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 3 - Alpha",
     "Framework :: Pytest",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",

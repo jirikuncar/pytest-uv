@@ -53,18 +53,16 @@ addopts = ["--python-versions=declared"]
 
 ## 3. Ignore the venvs
 
-```bash
-echo ".pytest-uv/" >> .gitignore
-```
-
-Exclude it from tools that walk the tree too (ruff, mypy, coverage `omit`) if they
-don't honour `.gitignore`.
+pytest-uv writes a `.gitignore` containing `*` into `.pytest-uv/`, so git ignores it
+without a change to yours. Exclude it from tools that don't read `.gitignore`
+(coverage `omit`, some IDE indexers).
 
 ## 4. How dependencies get installed
 
 **With `uv.lock`** (recommended): each venv is built with
 
 ```bash
+uv venv --clear --python 3.13 .pytest-uv/py3.13
 UV_PROJECT_ENVIRONMENT=.pytest-uv/py3.13 uv sync --frozen --python 3.13 <sync-args>
 ```
 
@@ -78,23 +76,23 @@ follow the lockfile, not `pyproject.toml`.
 uv pip install --python .pytest-uv/py3.13/bin/python <install-args>
 ```
 
-where `install-args` defaults to `-e .` plus `--group test` or `--group dev` if the
-project defines those groups.
+where `install-args` defaults to `-e .` (`-e .[test]` when a `test` extra exists),
+plus `--group test` and `--group dev` for each of those groups the project defines.
 
-In both cases pytest and pytest-xdist are added when the project doesn't already
-provide them.
+In both cases pytest, pytest-xdist and pytest-uv itself are added when the venv
+doesn't already have them, so the project's own pinned versions win.
 
 ## 5. Configuration reference
 
 All keys live in `[tool.pytest-uv]` of the `pyproject.toml` at pytest's rootdir;
 relative paths resolve from there, so running pytest from a subdirectory works.
 
-| Key            | Default                               | Meaning                                           |
-| -------------- | ------------------------------------- | ------------------------------------------------- |
-| `versions`     | none                                  | list used by `--python-versions declared`         |
-| `venv-dir`     | `".pytest-uv"`                        | where the per-version venvs live                  |
-| `sync-args`    | `[]`                                  | extra arguments for `uv sync` (lockfile projects) |
-| `install-args` | `["-e", "."]` plus `test`/`dev` group | arguments for `uv pip install` (no lockfile)      |
+| Key            | Default                                                              | Meaning                                           |
+| -------------- | -------------------------------------------------------------------- | ------------------------------------------------- |
+| `versions`     | none                                                                 | list used by `--python-versions declared`         |
+| `venv-dir`     | `".pytest-uv"`                                                       | where the per-version venvs live                  |
+| `sync-args`    | `[]`                                                                 | extra arguments for `uv sync` (lockfile projects) |
+| `install-args` | `-e .` or `-e .[test]`, plus `--group test`/`--group dev` if defined | arguments for `uv pip install` (no lockfile)      |
 
 Examples:
 
@@ -115,7 +113,9 @@ sync-args = ["--all-extras"]
 ```
 
 Changing any of these, `pyproject.toml` or `uv.lock` rebuilds the venvs on the next
-run.
+run. Invalid values (a string where a list is expected) are a usage error.
+
+pytest-uv finds uv on `PATH`, or at the path in the `UV` environment variable.
 
 ## 6. Check it works
 

@@ -57,25 +57,32 @@ environment, usually without a clear error.
    workers too. `if hasattr(config, "workerinput"): return` comes first in
    `pytest_configure`; without it each worker tries to build venvs.
 1. **One worker per version, `--dist each`.** `--python-versions` with `-n`/`--numprocesses`
-   or a `--dist` other than `each` is a `pytest.UsageError`, not a silent rewrite.
+   (other than `-n 0`), `--tx`, `--pdb` or a `--dist` other than `each` is a
+   `pytest.UsageError`, not a silent rewrite.
 1. **Workers import from their own venv.** xdist sends the controller's `sys.path` to
-   every `popen` worker (`xdist/remote.py`: `sys.path = change_sys_path`). pytest-uv
-   replaces it with the `sys_path` recorded for that venv, so a worker never imports
-   the controller's site-packages. Test: third-party modules on a worker resolve under
+   every `popen` worker (`xdist/remote.py`: `sys.path = change_sys_path`). In
+   `pytest_configure_node`, pytest-uv rewrites that list (`xdist.workermanage._sys_path`)
+   to the controller's script directory and `PYTHONPATH` entries followed by the
+   `sys_path` recorded for that venv, and restores it in `pytest_unconfigure`. A worker
+   never imports the controller's site-packages. Test: third-party modules on a worker resolve under
    that worker's `sys.prefix`, and the project's own package imports.
 1. **Never touch the project `.venv`.** With `uv.lock`, a venv is built with
-   `UV_PROJECT_ENVIRONMENT=<venv> uv sync --frozen --python <ver>`; plain `uv sync`
+   `uv venv --clear` then `UV_PROJECT_ENVIRONMENT=<venv> uv sync --frozen --python <ver>`;
+   plain `uv sync`
    without `UV_PROJECT_ENVIRONMENT` targets `.venv` and replaces the controller's
    environment. Without a lockfile, use `uv venv --clear` and
    `uv pip install --python <venv python>`. Never select a venv through `VIRTUAL_ENV`.
 1. **Rebuilding never fails on leftovers.** `uv venv --clear`; a per-venv file lock
-   keeps two pytest runs from building the same venv.
-1. **The stamp covers every input.** `.pytest-uv-stamp` (JSON: fingerprint, full Python
-   version, `sys_path`) is reused only when the fingerprint matches. Anything that
+   (`<venv-dir>/.py<version>.lock`) keeps two pytest runs from building the same venv.
+   The stamp is written only after the venv is complete.
+1. **The stamp covers every input.** `.pytest-uv-stamp` (JSON: `fingerprint`,
+   `version`, `python` full version, `sys_path`) is reused only when the fingerprint
+   matches. Anything that
    changes what gets installed (a file, the version, `sync-args`, `install-args`) must
    be part of the fingerprint.
 1. **uv failures are usage errors.** uv's output is captured; a failure raises
-   `pytest.UsageError` with uv's stderr. `-v` streams it.
+   `pytest.UsageError` (`pytest-uv: command failed with exit code N: ...`) with uv's
+   output. `-v` streams it, prefixed `[py3.13]`.
 1. **Paths resolve from `config.rootpath`**, never the working directory:
    `pyproject.toml`, `uv.lock` and `venv-dir`.
 1. **`uv python list --only-installed --output-format json`.** `--installed` does not

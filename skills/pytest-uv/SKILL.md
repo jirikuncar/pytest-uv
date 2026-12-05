@@ -41,23 +41,25 @@ current interpreter.
 1. Prepares `.pytest-uv/py<version>/` for each, in parallel. With a `uv.lock` it runs
    `uv sync --frozen` into that directory (`UV_PROJECT_ENVIRONMENT`), so the project's
    own `.venv` is never touched. Without a lockfile it runs `uv venv` and
-   `uv pip install -e .` plus the `test` or `dev` dependency group.
+   `uv pip install -e .` plus the `test` and `dev` dependency groups that exist.
+   pytest, pytest-xdist and pytest-uv are added when the venv lacks them.
 1. Skips preparation when nothing changed: a stamp file records a fingerprint of
    `pyproject.toml`, `uv.lock`, the version and the install arguments.
 1. Starts one xdist worker per version with `--dist each`, so every test runs on
    every version. Each worker imports from its own venv only.
 
-The report header lists the versions, and each result line carries the worker
-(`[gw0]`, `[gw1]`) whose Python version xdist prints at start-up.
+The report header lists the versions (`pytest-uv: 3.12 (3.12.11), 3.13 (3.13.7)`),
+and each result line carries the worker (`[gw0]`, `[gw1]`) whose Python version
+xdist prints at start-up.
 
 ## Rules
 
-- Do not pass `-n`/`--numprocesses`, or a `--dist` other than `each`, with
-  `--python-versions`: pytest-uv rejects them with a usage error. It already runs one
-  worker per version.
+- Do not pass `-n`/`--numprocesses`, `--tx`, `--pdb` or a `--dist` other than `each`
+  with `--python-versions`: pytest-uv rejects them with a usage error. It already runs
+  one worker per version. `-n 0` cancels an `-n` from `addopts`.
 - Tests that need the running version read the `python_version` fixture: `"3.13"` on
   a pytest-uv worker, `None` without `--python-versions`.
-- `.pytest-uv/` is a cache. Add it to `.gitignore`; deleting it is always safe.
+- `.pytest-uv/` is a cache with its own `.gitignore`; deleting it is always safe.
 - A failing `uv` step stops the run with a usage error that includes uv's stderr.
   Add `-v` to stream uv's output while it runs.
 

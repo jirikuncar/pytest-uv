@@ -81,10 +81,11 @@ fails the job instead of stalling it.
 
 ## When the pytest-uv step fails
 
-| Symptom                                                            | Cause and fix                                                                                                                |
-| ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| `UsageError` naming `uv sync` or `uv pip install` with uv's stderr | dependency resolution or build failed for that version; reproduce with the command it prints, add `-v` to stream uv output   |
-| `No matching Python versions found`                                | `auto` found no installed interpreter matching `requires-python`; add a `uv python install` step or list versions explicitly |
-| `-n`/`--dist` usage error                                          | remove `-n` or `--dist` from the command or from `addopts`                                                                   |
-| tests pass locally, fail only in CI on one version                 | see `pytest-uv-debug`                                                                                                        |
-| job hangs at start-up                                              | an interpreter download is stuck; set `timeout-minutes` and pre-install interpreters in their own step                       |
+| Symptom                                                              | Cause and fix                                                                                                              |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `pytest-uv: command failed with exit code N: uv ...` and uv's output | dependency resolution or build failed for that version; reproduce with the command it prints, add `-v` to stream uv output |
+| `pytest-uv: no Python versions matched --python-versions=auto`       | no installed interpreter matches `requires-python`; add a `uv python install` step or list versions explicitly             |
+| `pytest-uv: uv executable not found on PATH`                         | install uv first (`astral-sh/setup-uv`), or set `UV` to its path                                                           |
+| `-n`/`--dist` usage error                                            | remove `-n` or `--dist` from the command, or pass `-n 0` to cancel one from `addopts`                                      |
+| tests pass locally, fail only in CI on one version                   | see `pytest-uv-debug`                                                                                                      |
+| job hangs at start-up                                                | an interpreter download is stuck; set `timeout-minutes` and pre-install interpreters in their own step                     |

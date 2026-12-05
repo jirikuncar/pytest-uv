@@ -13,17 +13,21 @@ the two interact; don't rely on memory.
 - Hook order: xdist's `pytest_cmdline_main` runs before any `pytest_configure`, and its
   `pytest_configure` is `trylast`. Ours is `tryfirst` and sets `config.option.tx` and
   `config.option.dist = "each"` before xdist reads them.
-- `-n`/`--numprocesses` and a `--dist` other than `each` raise `pytest.UsageError`
-  together with `--python-versions`. Check both the command line and `addopts`; the
-  message names the option and what to do instead.
+- With `--python-versions`, `-n`/`--numprocesses` (except `-n 0`), `--tx`, `--pdb`, a
+  `--dist` other than `each`, and a disabled xdist raise `pytest.UsageError`. The
+  message starts with `pytest-uv:`, names the option and says what to do instead.
+- `--collect-only` resolves versions but builds no venvs.
 - The first statement of `pytest_configure` is the worker guard
   (`hasattr(config, "workerinput")`). Every hook that should run on the controller only
   needs the same guard.
 - Worker data travels through `workerinput` (set in `pytest_configure_node`), which
   must stay JSON-serialisable (execnet): strings, numbers, lists, dicts.
-- A worker replaces the `sys.path` xdist sent with its venv's recorded `sys_path`. Any
-  change here needs the integration test that imports a third-party module on each
-  worker and checks it resolves under that worker's `sys.prefix`.
+- Worker isolation rewrites `xdist.workermanage._sys_path` in place per node in
+  `pytest_configure_node` (controller script dir and `PYTHONPATH` entries, then the
+  venv's recorded `sys_path`) and restores it in `pytest_unconfigure`. It relies on a
+  private xdist name: a new xdist release must be checked against it. Any change here
+  needs the integration test that imports a third-party module on each worker and
+  checks it resolves under that worker's `sys.prefix`.
 - The `python_version` fixture returns `"3.13"` on a pytest-uv worker and `None`
   otherwise; the report header lists the versions on the controller only.
 - `--pdb` stays incompatible: xdist rejects it in distribution mode. Point users at

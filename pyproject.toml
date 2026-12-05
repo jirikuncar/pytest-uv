@@ -8,7 +8,8 @@ dynamic = ["version"]
 description = "Multi-version Python testing with uv and pytest-xdist"
 readme = "README.md"
 license = "MIT"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
+keywords = ["pytest", "uv", "xdist", "testing", "python-versions", "multi-version", "tox", "nox"]
 authors = [
     {name = "Jiri Kuncar", email = "jiri.kuncar@gmail.com"},
 ]
@@ -17,12 +18,16 @@ classifiers = [
     "Framework :: Pytest",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Programming Language :: Python :: Implementation :: CPython",
     "Topic :: Software Development :: Testing",
 ]
 dependencies = [
@@ -33,14 +38,10 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://github.com/jirikuncar/pytest-uv"
+Documentation = "https://jirikuncar.github.io/pytest-uv/"
 Repository = "https://github.com/jirikuncar/pytest-uv"
 Issues = "https://github.com/jirikuncar/pytest-uv/issues"
-
-[project.optional-dependencies]
-test = [
-    "pytest>=7.0",
-    "pytest-xdist>=3.0",
-]
+Changelog = "https://github.com/jirikuncar/pytest-uv/releases"
 
 [project.entry-points."pytest11"]
 uv = "pytest_uv.plugin"
@@ -61,11 +62,11 @@ markers = [
 ]
 
 [tool.ruff]
-target-version = "py310"
+target-version = "py311"
 line-length = 88
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "W", "UP"]
+select = ["E", "F", "I", "W", "UP", "PT"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["E501"]

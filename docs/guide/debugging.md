@@ -36,10 +36,12 @@ uv run pytest --python-versions 3.11 --lf -v
 
 ## Step through with `--pdb` or `breakpoint()`
 
-pytest-xdist [disables `--pdb`](https://pytest-xdist.readthedocs.io/en/stable/known-limitations.html):
-workers run in subprocesses without a terminal. To debug interactively, skip xdist and
-run pytest directly with that version's interpreter. The environment already has
-pytest, your project and its dependencies:
+`--pdb` together with `--python-versions` is a usage error: xdist workers run in
+subprocesses without a terminal, and
+[xdist disables `--pdb`](https://pytest-xdist.readthedocs.io/en/stable/known-limitations.html)
+for that reason. To debug interactively, skip xdist and run pytest directly with that
+version's interpreter. The environment already has pytest, pytest-uv, your project and
+its dependencies:
 
 ```bash
 .pytest-uv/py3.11/bin/python -m pytest tests/test_chunks.py::test_even_split --pdb

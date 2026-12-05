@@ -4,8 +4,8 @@ description: "The three ways to tell pytest-uv which Python versions to test: an
 
 # Choosing versions
 
-`--python-versions` takes one of three values. All of them end in a list of minor
-versions such as `3.11`, `3.12`, `3.13`; each one gets an environment and a worker.
+`--python-versions` takes one of three values. All of them end in a list of versions
+such as `3.11`, `3.12`, `3.13`; each one gets an environment and a worker.
 
 | Value            | Versions tested                                         | Missing interpreters |
 | ---------------- | ------------------------------------------------------- | -------------------- |
@@ -24,6 +24,15 @@ Use it to narrow a run, for example to re-run a failure on the one version where
 happened ([Debugging failures](debugging.md)). The list is sorted and duplicates are
 dropped.
 
+Each entry is passed to uv as a
+[version request](https://docs.astral.sh/uv/concepts/python-versions/#requesting-a-version),
+so builds that `auto` never picks can be listed explicitly:
+
+```bash
+uv run pytest --python-versions 3.13,3.14t   # 3.14t: free-threaded 3.14
+uv run pytest --python-versions 3.14,3.15    # 3.15: a pre-release, if uv has one
+```
+
 ## Declared
 
 Write the list once, in `pyproject.toml`:
@@ -41,7 +50,8 @@ uv run pytest --python-versions declared
 ```
 
 This is the most predictable mode: the same versions on every machine and in CI,
-downloaded when missing. Without a `versions` key, `declared` is a usage error.
+downloaded when missing. Entries are uv version requests, as in an explicit list.
+Without a `versions` key, `declared` is a usage error.
 
 To use it on every run, put it in your pytest options:
 
@@ -61,14 +71,15 @@ uv run pytest --python-versions auto
 
 `auto` reads `[project] requires-python`, asks uv which interpreters are installed
 (`uv python list --only-installed --output-format json`), and tests each minor version
-that satisfies the specifier. It keeps final CPython releases only: no pre-releases
-(`3.15.0b4`), no free-threaded builds (`3.14t`), no PyPy.
+that satisfies the specifier. It keeps final releases of the default CPython build
+only: no pre-releases (`3.15.0b4`), no free-threaded or debug builds (`3.14t`), no
+PyPy. List those explicitly when you want them.
 
 `auto` never downloads anything, so it tests what the machine has. That suits a
 developer laptop ("everything I have installed") and CI jobs that run
 `uv python install` first ([GitHub Actions](../recipes/ci.md)). On a machine with only
 one interpreter, it tests one version. When nothing matches, pytest stops with
-`No matching Python versions found`.
+`pytest-uv: no Python versions matched --python-versions=auto`.
 
 To see what `auto` will choose:
 

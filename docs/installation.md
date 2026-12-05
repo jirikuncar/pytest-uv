@@ -19,19 +19,16 @@ nothing to add to `conftest.py`. With pip:
 pip install pytest-uv
 ```
 
-Then ignore the directory that holds the per-version environments:
-
-```bash
-echo ".pytest-uv/" >> .gitignore
-```
+The per-version environments go to `.pytest-uv/`, which contains its own
+`.gitignore`, so git ignores it without changes to yours.
 
 ## Requirements
 
-| Requirement                                                             | Why                                                                        |
-| ----------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| [uv](https://docs.astral.sh/uv/getting-started/installation/) on `PATH` | Finds and installs interpreters, builds the environments                   |
-| Python 3.11 or newer for the environment pytest runs in                 | The plugin itself; the versions it tests follow your `requires-python`     |
-| pytest and pytest-xdist                                                 | Installed with pytest-uv; added to each per-version environment if missing |
+| Requirement                                                             | Why                                                                                               |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| [uv](https://docs.astral.sh/uv/getting-started/installation/) on `PATH` | Finds and installs interpreters, builds the environments                                          |
+| Python 3.11 or newer for the environment pytest runs in                 | The plugin itself; the versions it tests follow your `requires-python`                            |
+| pytest and pytest-xdist                                                 | Installed with pytest-uv; added to each per-version environment if missing, with pytest-uv itself |
 
 Check that the plugin is loaded:
 

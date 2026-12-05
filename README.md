@@ -50,13 +50,14 @@ pytest --python-versions 3.13 --lf   # re-run last failures on one version
 ```toml
 [tool.pytest-uv]
 versions = ["3.11", "3.12", "3.13", "3.14"]
-venv-dir = ".pytest-uv"                                  # add it to .gitignore
+venv-dir = ".pytest-uv"                                  # ignored by git automatically
 sync-args = ["--no-default-groups", "--group", "test"]   # with uv.lock
 install-args = ["-e", ".", "--group", "test"]            # without uv.lock
 ```
 
-`-n` cannot be combined with `--python-versions`: each version gets exactly one worker.
-To debug interactively, run the version's interpreter directly:
+`-n` and `--pdb` cannot be combined with `--python-versions`: each version gets exactly
+one worker, and workers have no terminal. To debug interactively, run the version's
+interpreter directly:
 `.pytest-uv/py3.13/bin/python -m pytest tests/test_foo.py::test_bar --pdb`.
 
 More in the docs: [Quickstart](https://jirikuncar.github.io/pytest-uv/quickstart/),

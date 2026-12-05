@@ -106,19 +106,20 @@ projects that cannot use uv.
 - `pytest --python-versions auto` tests every installed CPython that satisfies `[project] requires-python`
 - `pytest --python-versions declared` tests `[tool.pytest-uv] versions`
 - `pytest --python-versions 3.13 --lf` re-runs last failures on one version
-- `.pytest-uv/py3.13/bin/python -m pytest tests/test_x.py --pdb` debugs on one version without xdist
+- `.pytest-uv/py3.13/bin/python -m pytest tests/test_x.py --pdb` debugs on one version without xdist \
+(`--pdb`, `-n`, `--tx` and `--dist` other than `each` are usage errors with `--python-versions`)
 - `rm -rf .pytest-uv` forces the environments to be rebuilt
 
 **Environments:** with a `uv.lock`, each version runs \
 `UV_PROJECT_ENVIRONMENT=.pytest-uv/py<ver> uv sync --frozen --python <ver>` plus \
 `[tool.pytest-uv] sync-args` (uv's default groups, so `dev`, are included). Without a \
 lock file it runs `uv venv` and `uv pip install` with `[tool.pytest-uv] install-args`. \
-pytest and pytest-xdist are added if missing. An environment is reused until \
+pytest, pytest-xdist and pytest-uv are added if missing. An environment is reused until \
 `pyproject.toml`, `uv.lock`, the version or the arguments change. Each worker imports \
 from its own environment. The `python_version` fixture gives the worker's version as \
 a string such as `"3.13"`, or `None` without `--python-versions`.
 
-**Setup:** `uv add --dev pytest-uv`, add `.pytest-uv/` to `.gitignore`, then run \
+**Setup:** `uv add --dev pytest-uv`, then run \
 `uv run pytest --python-versions auto`. In Claude Code, install the pytest-uv skills \
 with `/plugin marketplace add jirikuncar/pytest-uv`, then \
 `/plugin install pytest-uv@pytest-uv`; see \

@@ -33,8 +33,9 @@ def test_known_regression():
 
 ## The `python_version` fixture
 
-`python_version` is the minor version the current worker runs, as a string such as
-`"3.13"`, or `None` when pytest runs without `--python-versions`:
+`python_version` is a session-scoped fixture with the version the current worker was
+started for, as a string such as `"3.13"` (exactly as requested, so `"3.14t"` for a
+free-threaded worker), or `None` when pytest runs without `--python-versions`:
 
 ```python
 def test_cache_file_name(tmp_path, python_version):
@@ -51,8 +52,16 @@ pytest-uv.
 
 ## The report header
 
-With `--python-versions`, pytest's header lists the versions being tested, next to
-the `platform` line of the controller. The controller's own Python (`platform linux -- Python 3.13.x`) is the one pytest-uv runs in, not one of the tested versions.
+With `--python-versions`, pytest's header has a line with each tested version and the
+interpreter's full version:
+
+```text
+platform linux -- Python 3.13.18, pytest-9.2.0, pluggy-1.7.0
+pytest-uv: 3.11 (3.11.18), 3.12 (3.12.16), 3.13 (3.13.18)
+```
+
+The `platform` line shows the controller's own Python, the one in your `.venv`, which
+runs no tests.
 
 ## Failures per version
 

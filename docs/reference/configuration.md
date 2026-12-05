@@ -5,7 +5,7 @@ description: "Reference for every [tool.pytest-uv] setting in pyproject.toml: ve
 # Configuration
 
 pytest-uv reads `[tool.pytest-uv]` from the `pyproject.toml` in pytest's rootdir. Every
-key is optional.
+key is optional; a value of the wrong type stops pytest with a usage error.
 
 ```toml
 [tool.pytest-uv]
@@ -45,7 +45,7 @@ uses `<venv-dir>/py<version>`.
 venv-dir = ".cache/pytest-uv"
 ```
 
-Add the directory to `.gitignore`.
+pytest-uv writes a `.gitignore` containing `*` into the directory, so git ignores it.
 
 ## `sync-args`
 
@@ -78,8 +78,9 @@ uv venv --clear --python <version> <venv-dir>/py<version>
 uv pip install --python <venv-dir>/py<version>/bin/python <install-args>
 ```
 
-The default installs the project in editable mode (`-e .`) and adds `--group test`
-and `--group dev` for each of those groups that `pyproject.toml` defines.
+The default installs the project in editable mode (`-e .`, or `-e .[test]` when the
+project defines a `test` extra) and adds `--group test` and `--group dev` for each of
+those dependency groups that `pyproject.toml` defines.
 
 ```toml
 [tool.pytest-uv]
@@ -87,5 +88,5 @@ install-args = ["-e", ".[test]"]                            # an extra
 # install-args = ["-e", ".", "-r", "requirements-test.txt"]  # a requirements file
 ```
 
-In both modes, pytest and pytest-xdist are installed afterwards if the environment
-lacks them.
+In both modes, pytest, pytest-xdist and pytest-uv are installed afterwards if the
+environment lacks them.

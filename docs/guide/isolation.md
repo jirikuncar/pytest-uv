@@ -30,8 +30,12 @@ error, which is worse: the test passes against the wrong copy of a dependency.
 ## What pytest-uv does
 
 When it prepares an environment, pytest-uv records that interpreter's own `sys.path`
-in the environment's stamp file. Each worker starts with the `sys.path` of its own
-environment instead of the controller's, so:
+(run with `python -I`, so without the current directory or `PYTHONPATH`) in the
+environment's stamp file. As xdist sets up each worker, pytest-uv replaces the list it
+is about to send with that worker's own `sys.path`. Two kinds of entries from the
+controller are kept in front: the directory pytest was started from (the script
+directory, or the current directory for `python -m pytest`) and the entries of
+`PYTHONPATH`. So:
 
 - third-party packages resolve under the worker's `sys.prefix`;
 - your project is imported from the editable install in that environment;

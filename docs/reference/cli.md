@@ -34,25 +34,32 @@ With `--python-versions`, pytest-uv configures xdist itself:
 
 ## Options it cannot be combined with
 
-| Option                     | Why                                                                                                                              |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `-n`, `--numprocesses`     | Each version gets exactly one worker. To spread one version's tests over CPUs, run `pytest -n auto` without `--python-versions`. |
-| `--dist` other than `each` | `load`, `loadscope` and the other modes split tests between workers, so each test would run on one version only.                 |
-| `--tx`                     | pytest-uv builds the worker specs and replaces any given.                                                                        |
-| `--pdb`                    | Disabled by xdist; see [Debugging failures](../guide/debugging.md#step-through-with-pdb-or-breakpoint).                          |
+Each of these, together with `--python-versions`, stops pytest with a usage error
+(exit code 4) that says why:
 
-Passing `-n` or a `--dist` other than `each` together with `--python-versions` stops
-pytest with a usage error (exit code 4).
+| Option                     | Why                                                                                                                                                                                    |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-n`, `--numprocesses`     | Each version gets exactly one worker. To spread one version's tests over CPUs, run `pytest -n auto` without `--python-versions`. `-n 0` is accepted, to cancel an `-n` from `addopts`. |
+| `--dist` other than `each` | `load`, `loadscope` and the other modes split tests between workers, so each test would run on one version only.                                                                       |
+| `--tx`                     | pytest-uv creates one worker per version itself.                                                                                                                                       |
+| `--pdb`                    | Debuggers need a terminal, which xdist workers don't have; see [Debugging failures](../guide/debugging.md#step-through-with-pdb-or-breakpoint).                                        |
+| `-p no:xdist`              | The workers are xdist workers.                                                                                                                                                         |
 
 ## Exit codes
 
 pytest's usual [exit codes](https://docs.pytest.org/en/stable/reference/exit-codes.html),
-over all versions together. pytest-uv's own errors are usage errors (exit code 4):
+over all versions together. pytest-uv's own errors are usage errors (exit code 4),
+with messages starting `pytest-uv:`:
 
 - no Python version matches (`auto` with no suitable interpreter);
 - `declared` without `[tool.pytest-uv] versions`, or `auto` without `requires-python`;
-- uv failed to build an environment (the message includes uv's error output);
-- `-n` or a conflicting `--dist`.
+- a version that is not a valid version request;
+- an invalid `[tool.pytest-uv]` value (for example `sync-args` that is not a list of strings);
+- `uv` not found on `PATH` (or in the `UV` environment variable);
+- uv failed to build an environment (the message includes uv's output);
+- one of the options above.
+
+With `--collect-only`, versions are resolved but no environments are built.
 
 ## Related pytest options
 

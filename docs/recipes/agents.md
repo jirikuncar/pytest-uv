@@ -14,9 +14,15 @@ uv run pytest --python-versions auto -x -q
 
 ## Skills
 
-The repository is a plugin marketplace that ships a `pytest-uv` skill: when to run
-tests on several versions, which `--python-versions` mode to use, how to read a
-failure that happens on one version only, and how to debug it without xdist.
+The repository is a plugin marketplace that ships [Agent Skills](https://agentskills.io):
+instructions an agent loads when the task calls for them.
+
+| Skill             | Loads when the agent                                                                                            | Covers                                                                                                                              |
+| ----------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `pytest-uv`       | works in a project with pytest-uv or a `[tool.pytest-uv]` table, or is asked to test on several Python versions | Running `pytest --python-versions`, reading its output, choosing between pytest-uv, a CI matrix and tox; routes to the skills below |
+| `pytest-uv-setup` | adds pytest-uv to a project or configures it                                                                    | Installing, choosing versions, `[tool.pytest-uv]`, projects without `uv.lock`                                                       |
+| `pytest-uv-ci`    | writes or repairs a CI job                                                                                      | GitHub Actions, replacing a version matrix, caching, CI failures                                                                    |
+| `pytest-uv-debug` | sees a failure on some versions only, or an environment that fails to build                                     | `--lf`, `--pdb` without xdist, stale environments, uv errors                                                                        |
 
 ### Claude Code
 

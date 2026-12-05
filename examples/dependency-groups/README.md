@@ -29,7 +29,7 @@ uv run pytest --python-versions declared
 
 `sync-args` is passed to `uv sync --frozen` when `uv.lock` exists; `install-args` to
 `uv pip install` when it does not. Delete `uv.lock` to try the second path. Either way,
-pytest and pytest-xdist are added to an environment that lacks them.
+pytest, pytest-xdist and pytest-uv are added to an environment that lacks them.
 
 In your own project, replace the `[tool.uv.sources]` table with:
 

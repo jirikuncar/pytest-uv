@@ -17,16 +17,18 @@ version:
 The directory is set by [`venv-dir`](../reference/configuration.md#venv-dir) and is
 resolved from pytest's rootdir (the directory of the `pyproject.toml` or `pytest.ini`
 that configures pytest), so running pytest from a subdirectory uses the same
-environments. Add it to `.gitignore`.
+environments. pytest-uv puts a `.gitignore` into it, so git ignores the whole directory.
 
 Your project's `.venv` is not touched: pytest runs there as the controller, and only
 the workers use `.pytest-uv/`.
 
 ## With a `uv.lock`
 
-When `uv.lock` exists next to `pyproject.toml`, each environment is synced from it:
+When `uv.lock` exists next to `pyproject.toml`, each environment is created empty and
+then synced from it:
 
 ```bash
+uv venv --clear --python 3.12 .pytest-uv/py3.12
 UV_PROJECT_ENVIRONMENT=.pytest-uv/py3.12 uv sync --frozen --python 3.12 <sync-args>
 ```
 
@@ -55,8 +57,9 @@ uv pip install --python .pytest-uv/py3.12/bin/python <install-args>
 ```
 
 [`install-args`](../reference/configuration.md#install-args) defaults to the project in
-editable mode, plus the `test` and `dev` dependency groups when `pyproject.toml`
-defines them. Anything `uv pip install` accepts works:
+editable mode (`-e .`, or `-e .[test]` when the project has a `test` extra), plus
+`--group test` and `--group dev` for each of those dependency groups that
+`pyproject.toml` defines. Anything `uv pip install` accepts works:
 
 ```toml
 [tool.pytest-uv]
@@ -67,11 +70,15 @@ install-args = ["-e", ".[test]"]                 # an extra instead of a group
 Without a lock file, each environment resolves dependencies on its own, so two
 versions may get different releases of the same package.
 
-## pytest and pytest-xdist
+## pytest, pytest-xdist and pytest-uv
 
-Every worker needs pytest and pytest-xdist. If the environment does not have them
-after the sync or install, pytest-uv installs them. To pin their versions, list them
-in your dependencies or groups.
+Every worker needs pytest and pytest-xdist, and pytest-uv itself for the
+[`python_version` fixture](version-specific-tests.md#the-python_version-fixture). After
+the sync or install, pytest-uv checks the environment and installs whichever is
+missing: pytest-uv as the same version, or from the same path or URL, as the copy
+running the controller. When pytest-uv is in your `dev` group, as `uv add --dev pytest-uv`
+puts it, all three already come from your lock file. To pin pytest or pytest-xdist,
+list them in your dependencies or groups.
 
 ## Reuse and rebuilds
 
@@ -82,13 +89,16 @@ fingerprint of:
 - the requested version,
 - `sync-args` or `install-args`.
 
-The next run reuses an environment whose fingerprint matches, and rebuilds the others.
-Editing your source code or tests does not change the fingerprint: the project is
-installed in editable mode, so workers import the current code.
+It also records the interpreter's full version and its `sys.path` (see
+[Worker isolation](isolation.md)). The next run reuses an environment whose
+fingerprint matches and whose recorded paths still exist, and rebuilds the others, so
+an interpreter that `uv python upgrade` replaced or `uv python uninstall` removed
+triggers a rebuild on its own. Editing your source code or tests does not change the
+fingerprint: the project is installed in editable mode, so workers import the current
+code.
 
-To force a rebuild, for example after `uv python upgrade` or after changing something
-the fingerprint does not cover (environment variables such as `UV_INDEX_URL`, settings
-in `uv.toml`):
+To force a rebuild after changing something the fingerprint does not cover
+(environment variables such as `UV_INDEX_URL`, settings in `uv.toml`):
 
 ```bash
 rm -rf .pytest-uv              # all versions
@@ -103,6 +113,13 @@ terminal) do not build the same environment at once: the second waits, then reus
 
 ## uv's output
 
-uv's output is captured. When a step fails, pytest stops with a usage error that
-includes uv's error message, for example a lock file that is out of date or a package
-with no wheel for that version. Run with `-v` to see uv's output as it happens.
+uv's output is captured. When a step fails, for example because a package has no
+wheel for that version, pytest stops with a usage error that starts with
+`pytest-uv: command failed with exit code N:`, followed by the command and uv's
+output.
+
+Run with `-v` to see uv's output as it happens, each line prefixed with the
+environment (`[py3.11] ...`).
+
+pytest-uv runs the `uv` found on `PATH`, or the executable named by the `UV`
+environment variable. `--collect-only` skips building environments.

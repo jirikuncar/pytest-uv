@@ -79,7 +79,6 @@ With a 3.13 `.venv`, `uv run pytest` passes all four tests.
 
 ```bash
 uv add --dev pytest-uv
-echo ".pytest-uv/" >> .gitignore
 ```
 
 ## 3. Run on every version

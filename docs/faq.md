@@ -72,7 +72,10 @@ uses `uv pip install`.
 
 ## Does it support PyPy or free-threaded Python?
 
-`auto` picks final CPython releases only. Other interpreters are not tested.
+`auto` picks final releases of the default CPython build only. Name other builds
+explicitly: `--python-versions 3.13,3.14t` adds a free-threaded 3.14 worker. Each entry
+is passed to uv as a version request, so PyPy requests such as `pypy3.11` reach uv
+too, but pytest-uv's own tests cover CPython only.
 
 ## Does it work on Windows and macOS?
 

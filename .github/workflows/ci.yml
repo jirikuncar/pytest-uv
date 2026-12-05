@@ -27,23 +27,47 @@ jobs:
       - run: uv sync --locked
       - run: uv run pre-commit run --all-files --show-diff-on-failure
 
+  # Dogfoods the repository's own action: one job runs every supported version.
   unit:
-    name: Unit (Python ${{ matrix.python-version }})
+    name: Unit (all supported Pythons)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - name: Run unit tests
+      - uses: ./ # zizmor: ignore[self-repository] root action: the $/ form for the repository root is undocumented
+        with:
+          python-versions: auto
+          pytest-args: -m "not integration" -v
+
+  action:
+    name: Action (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        experimental: [false]
+        include:
+          - os: windows-latest
+            experimental: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: example
+        uses: ./ # zizmor: ignore[self-repository]
+        with:
+          working-directory: examples/minimal
+          pytest-args: -v
+      - name: Check the resolved versions
+        shell: bash
         env:
-          PYTHON: ${{ matrix.python-version }}
-        run: uv run --locked --python "$PYTHON" pytest -m "not integration" -v
+          VERSIONS: ${{ steps.example.outputs.python-versions }}
+        run: test -n "$VERSIONS" && echo "$VERSIONS"
 
   integration:
     name: Integration (${{ matrix.os }})
@@ -90,7 +114,7 @@ jobs:
   ci:
     name: CI
     if: always()
-    needs: [lint, unit, integration, package]
+    needs: [lint, unit, action, integration, package]
     runs-on: ubuntu-latest
     steps:
       - env:

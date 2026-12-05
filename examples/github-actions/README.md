@@ -9,6 +9,9 @@ on every Python version your project supports, in one job:
 1. `uv run pytest --python-versions auto` tests each installed version that
    `requires-python` allows.
 
+The [pytest-uv action](https://jirikuncar.github.io/pytest-uv/recipes/ci/) wraps these
+steps in one `uses: jirikuncar/pytest-uv@<tag>` step; this file shows them spelled out.
+
 Copy the file to `.github/workflows/` in your project and edit the version list.
 `auto` also picks interpreters that are already on the runner (Ubuntu 24.04 ships
 Python 3.12); to test an exact list, use `--python-versions 3.11,3.12,3.13,3.14`

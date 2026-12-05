@@ -39,6 +39,8 @@ repos:
     hooks:
       - id: check-github-workflows
       - id: check-dependabot
+      - id: check-github-actions
+        files: ^action\.yml$
 
   # GitHub Actions security audit
   - repo: https://github.com/zizmorcore/zizmor-pre-commit

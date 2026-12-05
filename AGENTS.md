@@ -22,6 +22,12 @@ uv run pre-commit run --files <changed files>             # lint and format what
 
 Install the interpreters the integration tests use first: `uv python install 3.12 3.13`.
 
+`action.yml` (with `action/versions.py`) is the GitHub Action users run as
+`uses: jirikuncar/pytest-uv@<tag>`. CI dogfoods it: the `unit` job runs
+`uv run pytest -m "not integration" --python-versions <3.11..3.15>` through `uses: ./`.
+Reproduce that locally with
+`uv run pytest -m "not integration" --python-versions 3.11,3.12,3.13,3.14,3.15`.
+
 ## How to work
 
 - Run only the tests your change affects; CI runs the rest. Run the smoke test before

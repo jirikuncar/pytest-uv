@@ -4,7 +4,53 @@ description: "Run your tests on every supported Python version in one GitHub Act
 
 # GitHub Actions
 
-One job, every Python version, one pytest report:
+One job, every Python version, one pytest report. The pytest-uv action does the setup:
+
+```yaml
+# .github/workflows/tests.yml
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jirikuncar/pytest-uv@v0.1.0  # pin a release tag or commit SHA
+        with:
+          python-versions: auto
+          pytest-args: -v
+```
+
+| Input               | Default | Meaning                                                                                                  |
+| ------------------- | ------- | -------------------------------------------------------------------------------------------------------- |
+| `python-versions`   | `auto`  | `auto` (final CPython releases uv can download that match `requires-python`), `declared`, or `3.12,3.13` |
+| `pytest-args`       | empty   | extra pytest arguments, split like a shell command line                                                  |
+| `working-directory` | `.`     | directory with `pyproject.toml`                                                                          |
+| `sync`              | `true`  | run `uv sync` first, with `--locked` when `uv.lock` exists                                               |
+| `uv-version`        | latest  | uv version for `astral-sh/setup-uv`                                                                      |
+| `enable-cache`      | `true`  | cache uv's package cache and Python downloads                                                            |
+
+The `python-versions` output holds the resolved list. pytest-uv must be a dev dependency
+of the project (`uv add --dev pytest-uv`). The action installs uv and the interpreters,
+syncs the project, then runs `pytest --python-versions <resolved list>`. Unlike the
+plugin's own `auto`, which only sees installed interpreters, the action's `auto` reads uv's
+download list, so new runners test every supported version without a list to maintain.
+pytest-uv's own CI runs its test suite on Python 3.11 to 3.15 this way.
+
+## Without the action
+
+The same steps by hand:
 
 ```yaml
 # .github/workflows/tests.yml

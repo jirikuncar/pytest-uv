@@ -109,6 +109,8 @@ projects that cannot use uv.
 - `.pytest-uv/py3.13/bin/python -m pytest tests/test_x.py --pdb` debugs on one version without xdist \
 (`--pdb`, `-n`, `--tx` and `--dist` other than `each` are usage errors with `--python-versions`)
 - `rm -rf .pytest-uv` forces the environments to be rebuilt
+- GitHub Actions: `uses: jirikuncar/pytest-uv@<tag>` with `python-versions: auto` installs uv \
+and every matching CPython, runs `uv sync` and then pytest on each version
 
 **Environments:** with a `uv.lock`, each version runs \
 `UV_PROJECT_ENVIRONMENT=.pytest-uv/py<ver> uv sync --frozen --python <ver>` plus \

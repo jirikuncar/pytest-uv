@@ -60,6 +60,14 @@ one worker, and workers have no terminal. To debug interactively, run the versio
 interpreter directly:
 `.pytest-uv/py3.13/bin/python -m pytest tests/test_foo.py::test_bar --pdb`.
 
+In GitHub Actions, one step runs the suite on every supported version:
+
+```yaml
+- uses: jirikuncar/pytest-uv@v0.1.0
+  with:
+    python-versions: auto
+```
+
 More in the docs: [Quickstart](https://jirikuncar.github.io/pytest-uv/quickstart/),
 [GitHub Actions](https://jirikuncar.github.io/pytest-uv/recipes/ci/),
 [Debugging failures](https://jirikuncar.github.io/pytest-uv/guide/debugging/),

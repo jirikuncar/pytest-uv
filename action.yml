@@ -1,0 +1,78 @@
+name: pytest-uv
+description: Run a pytest suite on several Python versions with uv and pytest-uv.
+author: Jiri Kuncar
+branding:
+  icon: check-circle
+  color: green
+
+inputs:
+  python-versions:
+    description: >-
+      'auto' (every final CPython matching requires-python), 'declared'
+      ([tool.pytest-uv].versions) or a list such as '3.12,3.13'.
+    default: auto
+  pytest-args:
+    description: Extra arguments for pytest, split like a shell command line.
+    default: ""
+  working-directory:
+    description: Directory containing pyproject.toml.
+    default: .
+  sync:
+    description: Run `uv sync` (with --locked when uv.lock exists) before the tests.
+    default: "true"
+  uv-version:
+    description: uv version to install; empty means the latest release.
+    default: ""
+  enable-cache:
+    description: Cache uv's package cache and the Python downloads between runs.
+    default: "true"
+
+outputs:
+  python-versions:
+    description: The resolved, comma-separated Python versions.
+    value: ${{ steps.versions.outputs.python-versions }}
+
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: ${{ inputs.uv-version }}
+        enable-cache: ${{ inputs.enable-cache }}
+        cache-python: ${{ inputs.enable-cache }}
+        cache-dependency-glob: |
+          ${{ inputs.working-directory }}/**/pyproject.toml
+          ${{ inputs.working-directory }}/**/uv.lock
+
+    - id: versions
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        MODE: ${{ inputs.python-versions }}
+        SCRIPT: ${{ github.action_path }}/action/versions.py
+      run: |
+        versions=$(uv run --no-project --with packaging python -I "$SCRIPT" "$MODE" .)
+        echo "python-versions=$versions" >> "$GITHUB_OUTPUT"
+        echo "Python versions: $versions"
+
+    - shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        VERSIONS: ${{ steps.versions.outputs.python-versions }}
+      run: uv python install ${VERSIONS//,/ }
+
+    - if: inputs.sync == 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        if [ -f uv.lock ]; then uv sync --locked; else uv sync; fi
+
+    - shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        VERSIONS: ${{ steps.versions.outputs.python-versions }}
+        PYTEST_ARGS: ${{ inputs.pytest-args }}
+      run: >-
+        uv run --no-sync python -c 'import os, shlex, sys, pytest;
+        sys.exit(pytest.main(["--python-versions", os.environ["VERSIONS"],
+        *shlex.split(os.environ["PYTEST_ARGS"])]))'

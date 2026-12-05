@@ -10,6 +10,38 @@ on the runner's cores. Keep a matrix for operating systems, not for Python versi
 
 ## GitHub Actions
 
+The pytest-uv action installs uv and the interpreters, syncs the project and runs pytest:
+
+```yaml
+# .github/workflows/tests.yml
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jirikuncar/pytest-uv@v0.1.0  # pin a release tag or commit SHA
+        with:
+          python-versions: auto
+          pytest-args: -v
+```
+
+Inputs: `python-versions` (`auto`, `declared` or `3.12,3.13`; `auto` uses every final CPython uv can download that matches `requires-python`), `pytest-args`, `working-directory`, `sync`, `uv-version`, `enable-cache`. Output: `python-versions`.
+
+The same steps by hand, with an OS matrix:
+
 ```yaml
 # .github/workflows/tests.yml
 name: tests
@@ -31,6 +63,8 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           cache-python: true

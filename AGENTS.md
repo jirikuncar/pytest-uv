@@ -1,258 +1,133 @@
-# Agent Guide for pytest-uv
+# AGENTS.md
 
-This document explains how to work in this repository effectively as an AI coding agent. Read this before making changes.
+Guide for contributors and coding agents working on pytest-uv. Claude Code reads it
+through [.claude/CLAUDE.md](.claude/CLAUDE.md); review rules are in [REVIEW.md](REVIEW.md).
 
-## Repository Overview
+pytest-uv is a pytest plugin: `pytest --python-versions 3.12,3.13` prepares one venv
+per version with `uv` and runs the whole suite once per version on pytest-xdist
+workers. The code is in `src/pytest_uv/`: `plugin.py` (pytest hooks), `resolver.py`
+(which versions) and `envs.py` (building the venvs). User documentation is in
+`docs/`; the Agent Skills shipped to users are in `skills/`.
 
-pytest-uv is a pytest plugin that runs tests across multiple Python versions using `uv` and `pytest-xdist`. See [README.md](README.md) for the full architecture and user-facing docs.
-
-## Key Files
-
-| File                               | Purpose                                          |
-| ---------------------------------- | ------------------------------------------------ |
-| `src/pytest_uv/plugin.py`          | pytest hooks — the main entry point              |
-| `src/pytest_uv/resolver.py`        | version resolution (explicit, declared, auto)    |
-| `src/pytest_uv/envs.py`            | venv creation and dependency installation via uv |
-| `tests/test_plugin.py`             | unit tests for plugin hooks and tx spec building |
-| `tests/test_resolver.py`           | unit tests for version resolution                |
-| `tests/test_envs.py`               | unit tests for env preparation and caching       |
-| `tests/test_smoke_multiversion.py` | quick integration smoke test                     |
-| `tests/test_integration.py`        | full end-to-end tests (subprocess-based)         |
-
-## Architecture
-
-The plugin consists of three modules under `src/pytest_uv/`:
-
-### `plugin.py` — pytest hooks
-
-Registers the `--python-versions` CLI option and implements two hooks:
-
-- **`pytest_configure`** (`tryfirst=True`): The main entry point. Resolves versions, prepares venvs, and injects `--tx popen//python=<path>` specs into xdist. Must run `tryfirst` so that tx/dist values are set before xdist's own `pytest_configure(trylast)` checks `_is_distribution_mode()`. Also sets `numprocesses = 0` to prevent xdist's `pytest_cmdline_main` from overwriting our custom tx specs. Includes a worker guard (`hasattr(config, "workerinput")`) to no-op on xdist workers where the plugin is also installed.
-
-- **`pytest_configure_node`**: Injects `python_version` into each worker's `workerinput` dict so tests can introspect which version they're running on.
-
-### `resolver.py` — version resolution
-
-Three modes for determining which Python versions to test:
-
-- **Explicit**: Parse comma-separated `"3.12,3.13"` directly.
-- **Declared**: Read `[tool.pytest-uv].versions` from `pyproject.toml`.
-- **Auto**: Intersect `requires-python` specifier with `uv python list --only-installed`.
-
-### `envs.py` — environment preparation
-
-Creates per-version virtual environments under `.pytest-uv/py{version}/`:
-
-1. **`uv python install <version>`** — auto-download if not already installed.
-1. **`uv venv --python <version> <path>`** — create an isolated venv.
-1. **`uv pip install --python <bin> -e .[test]`** — install project + deps into the venv. Uses `--python` flag to explicitly target the venv (not `uv sync`, which always targets project `.venv`).
-1. **`uv pip install --python <bin> pytest pytest-xdist`** — ensure test runner is available in the worker.
-
-Environments are cached using a fingerprint hash of `pyproject.toml` and `uv.lock`. A `.multipy-stamp` file records the fingerprint; subsequent runs skip venv creation when the stamp matches.
-
-## File Layout
-
-```
-pytest-uv/
-├── pyproject.toml
-├── src/pytest_uv/
-│   ├── __init__.py
-│   ├── plugin.py        # pytest hooks (configure, addoption, configure_node)
-│   ├── resolver.py      # version resolution (explicit, declared, auto)
-│   └── envs.py          # venv creation and dependency installation
-├── tests/
-│   ├── conftest.py      # integration marker handling
-│   ├── test_plugin.py   # unit tests for hooks and tx spec building
-│   ├── test_resolver.py # unit tests for all resolution modes
-│   ├── test_envs.py     # unit tests for venv prep and caching
-│   ├── test_integration.py          # end-to-end tests (subprocess)
-│   ├── test_smoke_multiversion.py   # quick integration smoke test
-│   └── fixtures/sample_project/     # sample project for e2e tests
-└── .pytest-uv/          # created at runtime (gitignored)
-    ├── py3.12/
-    ├── py3.13/
-    └── py3.14/
-```
-
-## Running Tests
-
-### Unit tests (fast — expect ~0.25s)
+## Commands
 
 ```bash
-uv run pytest tests/test_plugin.py tests/test_envs.py tests/test_resolver.py -v
-```
-
-Expected: ~51 tests, all pass in under 1 second. If this takes more than 5 seconds, something is wrong.
-
-### Integration smoke test (expect ~2-15s)
-
-```bash
+uv sync                                                   # dev environment
+uv run pytest -m "not integration"                        # unit tests, under a second
+uv run pytest tests/test_resolver.py -k auto              # one file or test
 timeout 60 uv run pytest tests/test_smoke_multiversion.py --python-versions=3.12,3.13 -v
+timeout 300 uv run pytest -m integration -v               # end to end
+uv run pre-commit run --files <changed files>             # lint and format what you touched
 ```
 
-Expected output pattern:
+Install the interpreters the integration tests use first: `uv python install 3.12 3.13`.
 
-```
-created: 2/2 workers
-[gw0] linux Python 3.12.x ...
-[gw1] linux Python 3.13.x ...
-6 passed in ~1-2s
-```
+## How to work
 
-**Always use `timeout`** when running integration tests. The venv creation step calls `uv python install` and `uv pip install` which involve network I/O. If something hangs, you need the timeout to regain control.
+- Run only the tests your change affects; CI runs the rest. Run the smoke test before
+  pushing a change to `src/`.
+- Format and lint only the files you modified (`pre-commit run --files ...`), not the
+  whole tree.
+- Wrap every command that starts `uv` subprocesses (integration tests, venv creation,
+  installs) in `timeout`. Unit tests don't need it.
+- A bug fix starts with a test that fails without it. Mock `subprocess` in unit tests;
+  real `uv` calls belong in `integration` tests.
+- Keep changes surgical: no unrelated refactors, no new options nobody asked for.
+- No comments that restate the code. Docstrings say what a public function is for.
+- Behaviour visible to users is documented in `docs/` and, when it changes a command
+  or default, in the matching `skills/*/SKILL.md`.
 
-### Full end-to-end tests (expect ~30-60s)
+## Git
 
-```bash
-timeout 120 uv run pytest -m integration -v
-```
+- Never force push, `--force-with-lease` included. Resolve a rejected push by merging.
+- Agents don't open pull requests unless asked.
+- Commit messages: imperative subject, a body that says why. Agents add a
+  `Co-Authored-By:` trailer naming the agent.
+- Never commit `.pytest-uv/`, `.venv/`, `dist/` or secrets.
 
-## Timeouts and Getting Unstuck
+## Invariants
 
-**This is the most important section.** Subprocess calls to `uv` can hang if something goes wrong (network issue, lock contention, broken venv). Always wrap integration test runs with `timeout`:
+Each of these was a real bug. Breaking one causes hangs or tests running in the wrong
+environment, usually without a clear error.
 
-| Command                   | Timeout | Expected Duration |
-| ------------------------- | ------- | ----------------- |
-| Unit tests                | 10s     | 0.25s             |
-| Smoke test (cached venvs) | 30s     | 1-2s              |
-| Smoke test (fresh venvs)  | 60s     | 10-15s            |
-| Full e2e tests            | 120s    | 30-60s            |
-| Any single `uv` command   | 30s     | 1-5s              |
+1. **`pytest_configure` is `tryfirst=True`.** xdist's own `pytest_configure` (trylast)
+   decides whether to distribute from `config.option.tx` and `dist`; ours must set them
+   first.
+1. **Worker guard.** The plugin is installed in every worker venv, so its hooks run on
+   workers too. `if hasattr(config, "workerinput"): return` comes first in
+   `pytest_configure`; without it each worker tries to build venvs.
+1. **One worker per version, `--dist each`.** `--python-versions` with `-n`/`--numprocesses`
+   or a `--dist` other than `each` is a `pytest.UsageError`, not a silent rewrite.
+1. **Workers import from their own venv.** xdist sends the controller's `sys.path` to
+   every `popen` worker (`xdist/remote.py`: `sys.path = change_sys_path`). pytest-uv
+   replaces it with the `sys_path` recorded for that venv, so a worker never imports
+   the controller's site-packages. Test: third-party modules on a worker resolve under
+   that worker's `sys.prefix`, and the project's own package imports.
+1. **Never touch the project `.venv`.** With `uv.lock`, a venv is built with
+   `UV_PROJECT_ENVIRONMENT=<venv> uv sync --frozen --python <ver>`; plain `uv sync`
+   without `UV_PROJECT_ENVIRONMENT` targets `.venv` and replaces the controller's
+   environment. Without a lockfile, use `uv venv --clear` and
+   `uv pip install --python <venv python>`. Never select a venv through `VIRTUAL_ENV`.
+1. **Rebuilding never fails on leftovers.** `uv venv --clear`; a per-venv file lock
+   keeps two pytest runs from building the same venv.
+1. **The stamp covers every input.** `.pytest-uv-stamp` (JSON: fingerprint, full Python
+   version, `sys_path`) is reused only when the fingerprint matches. Anything that
+   changes what gets installed (a file, the version, `sync-args`, `install-args`) must
+   be part of the fingerprint.
+1. **uv failures are usage errors.** uv's output is captured; a failure raises
+   `pytest.UsageError` with uv's stderr. `-v` streams it.
+1. **Paths resolve from `config.rootpath`**, never the working directory:
+   `pyproject.toml`, `uv.lock` and `venv-dir`.
+1. **`uv python list --only-installed --output-format json`.** `--installed` does not
+   exist. `auto` keeps CPython final releases only.
 
-```bash
-# Good — always use timeout for integration tests
-timeout 60 uv run pytest tests/test_smoke_multiversion.py --python-versions=3.12,3.13 -v
+## Timeouts
 
-# Bad — can hang forever
-uv run pytest tests/test_smoke_multiversion.py --python-versions=3.12,3.13 -v
-```
+| Command                  | Timeout | Expected |
+| ------------------------ | ------- | -------- |
+| Unit tests               | 10s     | under 1s |
+| Smoke test, cached venvs | 30s     | 1-2s     |
+| Smoke test, fresh venvs  | 60s     | 10-15s   |
+| Integration tests        | 300s    | 30-90s   |
+| A single `uv` command    | 30s     | 1-5s     |
 
-### If tests hang or time out
+If a command takes three times longer than expected, stop and investigate:
 
-1. **Check if .venv is intact:** `ls -la .venv/bin/python` — if missing, run `uv sync` to rebuild.
-1. **Clean cached venvs:** `rm -rf .pytest-uv/` — stale venvs with bad stamps can cause failures.
-1. **Check available Python versions:** `uv python list --only-installed` — note the correct flag is `--only-installed` (not `--installed`, not `--no-project`).
-1. **Test uv directly:** `timeout 10 uv venv --python 3.12 /tmp/test-venv && echo OK` — if this hangs, uv itself has a problem.
-1. **Isolate the problem:** Run a minimal subprocess test before debugging the full plugin:
-   ```bash
-   timeout 10 uv run python -c "import sys; print(sys.version)"
-   ```
+1. `uv --version`: an old uv lacks flags pytest-uv uses.
+1. `rm -rf .pytest-uv/` (or the `venv-dir` of a fixture project): stale venvs.
+1. `uv python list --only-installed`: is the version there?
+1. `timeout 10 uv venv --python 3.12 /tmp/check-venv`: if this hangs, uv or the network is
+   the problem, not the plugin.
+1. Run pytest with `-v` to stream uv's output and see which step hangs.
 
-### If workers collect 0 items
+Workers that collect 0 items mean the test files are outside the rootdir or a
+`conftest.py` filters them (`collect_ignore_glob` excludes `tests/fixtures/*`).
 
-This means xdist workers start but find no tests. Check:
+## Testing gotchas
 
-- The test file exists and has actual test functions (not just markers)
-- The test file is inside the project rootdir (external paths like `/tmp/test.py` won't be found by workers)
-- `conftest.py` isn't filtering it out (`collect_ignore_glob` only applies to `fixtures/*`)
+- `MagicMock()` invents any attribute, so `hasattr(mock, "workerinput")` is `True`. Use
+  the controller-config helper in `tests/test_plugin.py`, which deletes `workerinput`,
+  before calling `pytest_configure`.
+- `collect_ignore_glob` lives in `tests/conftest.py`; pytest doesn't read it from
+  `pyproject.toml`.
+- `tests/fixtures/sample_project/` is a real project the integration tests run pytest-uv
+  on. Copy it to `tmp_path` before running so tests don't share venvs or stamps.
+- `integration` tests are skipped when `uv` isn't on `PATH`.
+- No test may depend on another having run, on the working directory or on
+  environment variables another test sets; use `tmp_path` and `monkeypatch`.
 
-### If the plugin's pytest_configure runs on workers
+## Topic rules
 
-The worker guard `hasattr(config, "workerinput")` must be the first check in `pytest_configure`. Without it, workers try to call `uv python install`, `uv venv`, etc., causing hangs or crashes.
+Claude Code loads these when it reads a matching file; other agents read the one that
+fits before editing there.
 
-## Critical Invariants — Do Not Violate
+| Rule                                            | When                                              |
+| ----------------------------------------------- | ------------------------------------------------- |
+| [plugin-hooks](.claude/rules/plugin-hooks.md)   | `src/pytest_uv/plugin.py`, xdist integration      |
+| [envs](.claude/rules/envs.md)                   | `src/pytest_uv/envs.py`, anything that calls `uv` |
+| [writing-tests](.claude/rules/writing-tests.md) | `tests/`                                          |
+| [agent-skills](.claude/rules/agent-skills.md)   | `skills/`, plugin manifests, `context7.json`      |
 
-These invariants were discovered through extensive debugging. Violating any of them will cause subtle, hard-to-diagnose failures:
-
-### 1. Never use `uv sync` for per-version venvs
-
-`uv sync` **always** targets the project `.venv`. Even with `--python <path>`, `--active`, or `VIRTUAL_ENV` set, it destroys `.venv` and recreates it. This breaks the controller's environment. Always use:
-
-```python
-# Correct — targets specific venv
-subprocess.run(["uv", "pip", "install", "--python", str(python_bin), ...])
-
-# WRONG — destroys .venv
-subprocess.run(["uv", "sync", "--frozen"])
-```
-
-### 2. Always specify venv location via `--python` flag
-
-Never use the `VIRTUAL_ENV` environment variable to target a venv for `uv` commands. Use `--python <path-to-bin>` explicitly:
-
-```python
-# Correct
-["uv", "pip", "install", "--python", str(python_bin), "pytest"]
-
-# WRONG — uv may ignore VIRTUAL_ENV
-env = {"VIRTUAL_ENV": str(env_path)}
-["uv", "pip", "install", "pytest"]  # with env=env
-```
-
-### 3. `tryfirst=True` on `pytest_configure`
-
-xdist's `pytest_configure(trylast=True)` calls `_is_distribution_mode()` which checks `dist != "no" and bool(tx)`. Our hook must set `config.option.tx` and `config.option.dist` **before** xdist reads them. If you change `tryfirst` to `trylast`, xdist will not see our tx specs and won't distribute.
-
-### 4. Set `numprocesses = 0` after building tx specs
-
-xdist's `pytest_cmdline_main(tryfirst=True)` checks if `numprocesses` is truthy. If it is, xdist overwrites `config.option.tx = ["popen"] * numprocesses`, destroying our per-version specs. Always neutralize it:
-
-```python
-config.option.numprocesses = 0  # after setting config.option.tx
-```
-
-### 5. Worker guard in `pytest_configure`
-
-Since worker venvs get pytest-uv installed (via `-e .[test]`), the plugin's hooks run on workers too. The guard must be the first thing in `pytest_configure`:
-
-```python
-def pytest_configure(config):
-    if hasattr(config, "workerinput"):
-        return  # no-op on xdist workers
-    ...
-```
-
-### 6. `uv python list` uses `--only-installed`
-
-The flag to list only installed versions is `--only-installed`. The flags `--installed` and `--no-project` do not exist and will cause errors.
-
-## Testing Gotchas
-
-### MagicMock and `hasattr`
-
-`MagicMock()` auto-creates any attribute, so `hasattr(mock, "workerinput")` is always `True`. When testing `pytest_configure`, use the `_make_controller_config()` helper in `test_plugin.py` which deletes `workerinput` from the mock:
-
-```python
-def _make_controller_config(**overrides):
-    config = MagicMock()
-    del config.workerinput  # so hasattr returns False
-    ...
-```
-
-### `collect_ignore_glob` lives in conftest.py
-
-Not in `pyproject.toml` — pytest doesn't read it from there. The pattern `["fixtures/*"]` prevents test collection inside the fixtures directory.
-
-### Integration tests need the `integration` marker
-
-Tests marked with `@pytest.mark.integration` are skipped when `uv` isn't found (handled by conftest.py's `pytest_collection_modifyitems`).
-
-## Pre-commit Hooks
-
-This project uses [pre-commit](https://pre-commit.com/) to enforce code quality. Run before every commit:
-
-```bash
-uv run pre-commit run --all-files
-```
-
-Hooks configured in `.pre-commit-config.yaml`:
-
-| Hook                        | What it does                                            |
-| --------------------------- | ------------------------------------------------------- |
-| `trailing-whitespace`       | Strips trailing whitespace                              |
-| `end-of-file-fixer`         | Ensures files end with a newline                        |
-| `check-yaml` / `check-toml` | Validates YAML and TOML syntax                          |
-| `check-merge-conflict`      | Detects unresolved merge conflict markers               |
-| `check-added-large-files`   | Prevents committing large binaries                      |
-| `ruff check --fix`          | Lints Python (via `uv run`, project-pinned version)     |
-| `ruff format`               | Formats Python (via `uv run`, project-pinned version)   |
-| `mdformat`                  | Formats Markdown (GFM tables, preserves mermaid blocks) |
-
-**Always fix pre-commit failures before committing.** If `ruff check --fix` or `mdformat` auto-fixes files, stage the changes and re-run pre-commit to confirm they pass.
-
-## Git Practices
-
-- **Never force push.** Use regular `git push`. If push is rejected, investigate and merge or rebase carefully.
-- Create clear, descriptive commit messages that explain the "why" not just the "what".
-- Run `uv run pre-commit run --all-files` before committing.
-- Run unit tests before committing. Run the smoke test before pushing if you changed plugin.py, envs.py, or resolver.py.
+`skills/` ships to users through the plugin manifests; `.claude/skills/` holds
+maintainer workflows (`review`, `release`, `ship`) and is not shipped. Keep this file
+and each rule under 200 lines.

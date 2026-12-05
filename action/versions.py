@@ -1,4 +1,4 @@
-"""Resolve the action's python-versions input to a comma-separated list of uv requests."""
+"""Resolve the action's python-versions input to a comma-separated version list."""
 
 from __future__ import annotations
 

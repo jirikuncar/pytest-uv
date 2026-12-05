@@ -326,7 +326,7 @@ class TestRun:
         cmd = [
             sys.executable,
             "-c",
-            "import sys; print('a'); print('b', file=sys.stderr)",
+            "import sys; print('a', flush=True); print('b', file=sys.stderr)",
         ]
         out = envs._run(cmd, tmp_path, None, lines.append, "[py3.12] ")
         assert lines == ["[py3.12] a", "[py3.12] b"]

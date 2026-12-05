@@ -1,0 +1,21 @@
+[project]
+name = "chunks"
+version = "0.1.0"
+description = "Split an iterable into fixed-size chunks"
+requires-python = ">=3.11"
+dependencies = []
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = ["pytest-uv"]
+
+# Installs pytest-uv from this repository checkout. In your own project,
+# `uv add --dev pytest-uv` adds it from PyPI instead.
+[tool.uv.sources]
+pytest-uv = { path = "../..", editable = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,30 @@
+[project]
+name = "roman"
+version = "0.1.0"
+description = "Convert integers to Roman numerals and back"
+requires-python = ">=3.11"
+dependencies = []
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
+
+[dependency-groups]
+test = ["pytest-uv", "hypothesis>=6"]
+lint = ["ruff>=0.9"]
+dev = [{ include-group = "test" }, { include-group = "lint" }]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.pytest-uv]
+versions = ["3.11", "3.12", "3.13"]
+# With uv.lock: the project and the `test` group, without `dev` (and so without ruff).
+sync-args = ["--no-default-groups", "--group", "test"]
+# Without uv.lock: the same, through `uv pip install`.
+install-args = ["-e", ".", "--group", "test"]
+
+# Installs pytest-uv from this repository checkout. In your own project,
+# `uv add --group test pytest-uv` adds it from PyPI instead.
+[tool.uv.sources]
+pytest-uv = { path = "../..", editable = true }

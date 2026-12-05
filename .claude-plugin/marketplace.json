@@ -1,0 +1,16 @@
+{
+  "name": "pytest-uv",
+  "owner": {
+    "name": "Jiri Kuncar",
+    "email": "jiri.kuncar@gmail.com"
+  },
+  "description": "Agent Skills for pytest-uv: run a pytest suite on several Python versions with uv and pytest-xdist, set it up in a project and in CI, and debug version-specific failures.",
+  "plugins": [
+    {
+      "name": "pytest-uv",
+      "source": "./",
+      "description": "Agent Skills for pytest-uv: run a pytest suite on several Python versions with uv and pytest-xdist, set it up in a project and in CI, and debug version-specific failures.",
+      "category": "testing"
+    }
+  ]
+}

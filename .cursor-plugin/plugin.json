@@ -1,0 +1,21 @@
+{
+  "name": "pytest-uv",
+  "version": "0.1.0",
+  "description": "Agent Skills for pytest-uv: run a pytest suite on several Python versions with uv and pytest-xdist, set it up in a project and in CI, and debug version-specific failures.",
+  "author": {
+    "name": "Jiri Kuncar",
+    "email": "jiri.kuncar@gmail.com"
+  },
+  "homepage": "https://jirikuncar.github.io/pytest-uv/",
+  "repository": "https://github.com/jirikuncar/pytest-uv",
+  "license": "MIT",
+  "keywords": [
+    "pytest",
+    "uv",
+    "python",
+    "testing",
+    "pytest-xdist"
+  ],
+  "displayName": "pytest-uv",
+  "skills": "./skills/"
+}

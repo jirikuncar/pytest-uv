@@ -1,0 +1,47 @@
+name: Claude review
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  review:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write  # the action exchanges an OIDC token for a Claude GitHub App token
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19  # v1.0.295
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            Review this pull request. The PR branch is checked out in the working
+            directory. Follow REVIEW.md: it defines what counts as Important, what to
+            always check and what not to report. The invariants it refers to are in
+            AGENTS.md.
+
+            Read `gh pr diff` and each changed function whole, with its callers.
+            Report each finding once, on its line, with
+            `mcp__github_inline_comment__create_inline_comment` (confirmed: true).
+            Post one top-level summary with `gh pr comment`: findings by severity and
+            one line on what you checked and found fine. Only post GitHub comments.
+          claude_args: |
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"

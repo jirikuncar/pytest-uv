@@ -9,3 +9,4 @@ build/
 *.egg
 .venv/
 src/pytest_uv/_version.py
+site/

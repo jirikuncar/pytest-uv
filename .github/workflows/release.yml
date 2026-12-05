@@ -4,58 +4,80 @@ on:
   push:
     tags: ["v*"]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  # Run the full test suite before publishing
   test:
-    uses: ./.github/workflows/ci.yml
+    name: Test
+    uses: $/.github/workflows/ci.yml
 
   build:
-    runs-on: ubuntu-latest
+    name: Build
     needs: [test]
-    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0  # full history for hatch-vcs
-      - uses: astral-sh/setup-uv@v6
-      - run: uv build
-      - uses: actions/upload-artifact@v4
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - run: make build
+      - name: Check that the tag matches the built version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          wheel=$(basename dist/*.whl)
+          version=$(echo "$wheel" | cut -d- -f2)
+          echo "tag=$TAG wheel=$wheel"
+          test "v$version" = "$TAG"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
           path: dist/
+          if-no-files-found: error
 
   publish-pypi:
-    runs-on: ubuntu-latest
+    name: Publish to PyPI
     needs: [build]
-    timeout-minutes: 5
-    environment: pypi
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/p/pytest-uv
     permissions:
-      id-token: write  # required for trusted publishing (OIDC)
+      id-token: write # trusted publishing
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dist
           path: dist/
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
 
   github-release:
-    runs-on: ubuntu-latest
+    name: GitHub release
     needs: [publish-pypi]
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      contents: write  # required for creating releases
+      contents: write # create the release
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dist
           path: dist/
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
         run: |
-          gh release create "${{ github.ref_name }}" dist/* \
-            --title "${{ github.ref_name }}" \
-            --generate-notes
+          prerelease=$([[ $TAG =~ (a|b|rc)[0-9]+$ ]] && echo --prerelease || true)
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
+            --title "$TAG" --generate-notes --verify-tag $prerelease

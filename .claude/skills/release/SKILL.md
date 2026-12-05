@@ -33,9 +33,10 @@ publishing and creates the GitHub release.
    Add the previous tag to `previousVersions` in `context7.json`.
 1. Check that `skills/`, `docs/` and `context7.json` rules still match the CLI and
    config keys in `src/pytest_uv/`.
-1. Draft notes: highlights, breaking changes with the migration, features, fixes.
-   Leave out CI, test and dependency-only commits. Save the draft as a file for the
-   maintainer.
+1. Add a `## [X.Y.Z] - YYYY-MM-DD` section and its link to `CHANGELOG.md`: highlights,
+   breaking changes with the migration, features, fixes. Leave out CI, test and
+   dependency-only commits. The release workflow publishes that section as the GitHub
+   release notes (`scripts/changelog_section.sh X.Y.Z`).
 1. Commit the bump on a branch, run the unit tests and pre-commit on the changed files,
    and hand over. The maintainer tags (`git tag vX.Y.Z && git push origin vX.Y.Z`).
 

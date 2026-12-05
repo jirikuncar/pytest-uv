@@ -41,7 +41,7 @@ Homepage = "https://github.com/jirikuncar/pytest-uv"
 Documentation = "https://jirikuncar.github.io/pytest-uv/"
 Repository = "https://github.com/jirikuncar/pytest-uv"
 Issues = "https://github.com/jirikuncar/pytest-uv/issues"
-Changelog = "https://github.com/jirikuncar/pytest-uv/releases"
+Changelog = "https://github.com/jirikuncar/pytest-uv/blob/main/CHANGELOG.md"
 
 [project.entry-points."pytest11"]
 uv = "pytest_uv.plugin"

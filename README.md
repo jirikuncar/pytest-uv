@@ -79,7 +79,7 @@ More in the docs: [Quickstart](https://jirikuncar.github.io/pytest-uv/quickstart
 [Debugging failures](https://jirikuncar.github.io/pytest-uv/guide/debugging/),
 [Configuration](https://jirikuncar.github.io/pytest-uv/reference/configuration/),
 [Comparisons with tox, nox and xdist](https://jirikuncar.github.io/pytest-uv/alternatives/).
-Runnable projects are in [`examples/`](examples/).
+Runnable projects are in [`examples/`](https://github.com/jirikuncar/pytest-uv/tree/main/examples).
 
 ## Coding agents
 
@@ -103,7 +103,7 @@ uv sync
 uv run pytest tests/test_plugin.py tests/test_envs.py tests/test_resolver.py
 ```
 
-See [AGENTS.md](AGENTS.md) for the architecture and the integration tests.
+See [AGENTS.md](https://github.com/jirikuncar/pytest-uv/blob/main/AGENTS.md) for the architecture and the integration tests.
 
 ## License
 

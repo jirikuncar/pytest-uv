@@ -100,11 +100,8 @@ dependencies = [
 requires-dist = [
     { name = "packaging" },
     { name = "pytest", specifier = ">=7.0" },
-    { name = "pytest", marker = "extra == 'test'", specifier = ">=7.0" },
     { name = "pytest-xdist", specifier = ">=3.0" },
-    { name = "pytest-xdist", marker = "extra == 'test'", specifier = ">=3.0" },
 ]
-provides-extras = ["test"]
 
 [package.metadata.requires-dev]
 dev = [

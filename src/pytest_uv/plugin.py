@@ -6,12 +6,12 @@ import os
 import shutil
 import sys
 import threading
+import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import pytest
-import tomllib
 
 from .envs import Env, Log, Settings, prepare_envs
 from .resolver import resolve_versions
@@ -116,9 +116,9 @@ def _check_options(config: pytest.Config) -> None:
         )
     if config.getoption("usepdb", False):
         raise pytest.UsageError(
-            "pytest-uv: --pdb does not work in xdist workers. Run a single "
-            "version without the plugin instead: "
-            "uv run --python 3.X pytest -p no:uv --pdb"
+            "pytest-uv: --pdb does not work in xdist workers. Run the test "
+            "in that version's environment instead: "
+            ".pytest-uv/py3.X/bin/python -m pytest <test> --pdb"
         )
 
 

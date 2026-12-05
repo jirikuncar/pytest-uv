@@ -45,5 +45,9 @@ build:  ## Build the sdist and wheel, check their metadata and import the plugin
 # --- Docs ---
 
 .PHONY: docs
-docs:  ## Build the docs site (output: site/)
-	@echo "docs: not set up yet"
+docs:  ## Build the docs site, strict via zensical.toml (output: site/)
+	uvx --from zensical==0.1.5 zensical build --clean
+
+.PHONY: docs-serve
+docs-serve:  ## Serve the docs site with live reload
+	uvx --from zensical==0.1.5 zensical serve

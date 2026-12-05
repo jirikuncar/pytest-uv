@@ -82,6 +82,11 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           prerelease=$([[ $TAG =~ (a|b|rc)[0-9]+$ ]] && echo --prerelease || true)
-          scripts/changelog_section.sh "${TAG#v}" > notes.md
-          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
-            --title "$TAG" --notes-file notes.md --generate-notes --verify-tag $prerelease
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            # Published from a drafted release: attach the built files to it.
+            gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            scripts/changelog_section.sh "${TAG#v}" > notes.md
+            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
+              --title "$TAG" --notes-file notes.md --generate-notes --verify-tag $prerelease
+          fi

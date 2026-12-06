@@ -73,13 +73,14 @@ def test_rejects_zero_size():
         list(chunked("abc", 0))
 ```
 
-With a 3.13 `.venv`, `uv run pytest` passes all four tests.
-
 ## 2. Add pytest-uv
 
 ```bash
 uv add --dev pytest-uv
 ```
+
+pytest-uv brings pytest and pytest-xdist with it. A plain `uv run pytest` now runs
+the four tests on the `.venv` Python, and with 3.12 or newer there they all pass.
 
 ## 3. Run on every version
 

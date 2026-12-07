@@ -46,6 +46,21 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     )
 
 
+@pytest.hookimpl(hookwrapper=True)
+def pytest_load_initial_conftests(early_config: pytest.Config) -> Any:
+    """Announce ``--dist each`` before plugins such as pytest-cov read it.
+
+    pytest-cov picks its distributed mode from ``-n``/``--dist`` here, well
+    before ``pytest_configure`` sets ``dist``.
+    """
+    namespace = early_config.known_args_namespace
+    if getattr(namespace, "python_versions", None) is not None and (
+        getattr(namespace, "dist", "no") == "no"
+    ):
+        namespace.dist = "each"
+    yield
+
+
 @pytest.hookimpl(tryfirst=True)
 def pytest_configure(config: pytest.Config) -> None:
     """Resolve versions, prepare venvs and point xdist at them.
@@ -88,6 +103,8 @@ def pytest_configure(config: pytest.Config) -> None:
 
     config.option.tx = [f"popen//python={env.python}" for env in envs]
     config.option.dist = "each"
+    if config.option.maxworkerrestart is None:
+        config.option.maxworkerrestart = str(4 * len(envs))
 
 
 def _check_options(config: pytest.Config, settings: Settings) -> None:

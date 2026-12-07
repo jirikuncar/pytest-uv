@@ -4,6 +4,15 @@ All notable changes to pytest-uv. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/) (before 1.0, a minor release may break).
 
+## [Unreleased]
+
+### Fixed
+
+- `--cov` (pytest-cov) with `--python-versions` crashed with `'Central' object has no attribute 'configure_node'`. Coverage from every version now combines into one
+  report. See [Coverage](https://jirikuncar.github.io/pytest-uv/guide/coverage/).
+- A worker that cannot start, such as one missing a plugin, is no longer replaced
+  forever: `--max-worker-restart` defaults to four per version, as with `-n`.
+
 ## [0.1.0] - 2026-12-05
 
 First release. pytest-uv is alpha: options and behaviour may change between releases.

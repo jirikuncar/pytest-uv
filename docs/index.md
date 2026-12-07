@@ -48,5 +48,6 @@ Four tests, three versions, twelve results.
 | Know whether it fits           | [Why pytest-uv?](motivation.md) and [Comparisons](alternatives/index.md)      |
 | Run it in CI                   | [GitHub Actions](recipes/ci.md)                                               |
 | Debug a failure on one version | [Debugging failures](guide/debugging.md)                                      |
+| Measure coverage               | [Coverage](guide/coverage.md)                                                 |
 | Look up an option or setting   | [Command line](reference/cli.md), [Configuration](reference/configuration.md) |
 | Let a coding agent use it      | [Coding agents](recipes/agents.md)                                            |

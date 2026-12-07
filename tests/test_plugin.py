@@ -133,6 +133,26 @@ class TestConfigure:
         assert config.option.dist == "each"
         assert fake_envs[0].versions == ["3.11", "3.13"]
 
+    @pytest.mark.parametrize(
+        ("args", "dist"),
+        [(["--python-versions=3.12"], "each"), ([], "no")],
+    )
+    def test_early_dist_each(self, project, args, dist):
+        """pytest-cov reads --dist before pytest_configure sets it."""
+        config = project.parseconfig(*args)
+        assert config.known_args_namespace.dist == dist
+
+    @pytest.mark.parametrize(
+        ("args", "restarts"),
+        [([], "8"), (["--max-worker-restart=1"], "1")],
+    )
+    def test_caps_worker_restarts(
+        self, project, fake_envs, restore_xdist_sys_path, args, restarts
+    ):
+        """A worker that cannot start would otherwise be replaced forever."""
+        config = project.parseconfigure("--python-versions=3.12,3.13", *args)
+        assert config.option.maxworkerrestart == restarts
+
     def test_paths_resolve_from_rootdir(
         self, project, fake_envs, restore_xdist_sys_path, monkeypatch
     ):

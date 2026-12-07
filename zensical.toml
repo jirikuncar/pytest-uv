@@ -22,6 +22,7 @@ nav = [
     { "Environments" = "guide/environments.md" },
     { "Worker isolation" = "guide/isolation.md" },
     { "Version-specific tests" = "guide/version-specific-tests.md" },
+    { "Coverage" = "guide/coverage.md" },
     { "Debugging failures" = "guide/debugging.md" },
   ] },
   { "Recipes" = [

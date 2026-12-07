@@ -27,10 +27,11 @@ Without the option, pytest-uv does nothing.
 
 With `--python-versions`, pytest-uv configures xdist itself:
 
-| xdist option | Value                                                             |
-| ------------ | ----------------------------------------------------------------- |
-| `--tx`       | One `popen//python=<venv-dir>/py<version>/bin/python` per version |
-| `--dist`     | `each`: every test runs on every worker, so once per version      |
+| xdist option           | Value                                                             |
+| ---------------------- | ----------------------------------------------------------------- |
+| `--tx`                 | One `popen//python=<venv-dir>/py<version>/bin/python` per version |
+| `--dist`               | `each`: every test runs on every worker, so once per version      |
+| `--max-worker-restart` | Four per version, unless set                                      |
 
 ## Options it cannot be combined with
 

@@ -1,0 +1,18 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "gated"
+version = "0.1.0"
+requires-python = ">=3.11"
+
+[dependency-groups]
+test = ["pytest-cov"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/gated"]
+
+[tool.coverage.run]
+branch = true
+source = ["gated"]

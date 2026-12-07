@@ -25,6 +25,7 @@ from pytest_uv.envs import STAMP_NAME
 from pytest_uv.resolver import get_installed_versions
 
 FIXTURE = Path(__file__).parent / "fixtures" / "sample_project"
+COVERAGE_FIXTURE = Path(__file__).parent / "fixtures" / "coverage_project"
 TIMEOUT = 240
 SAMPLE_TESTS = 10
 
@@ -57,6 +58,15 @@ pytestmark = [
 def sample_project(tmp_path):
     dest = tmp_path / "sample_project"
     shutil.copytree(FIXTURE, dest)
+    return dest
+
+
+@pytest.fixture
+def coverage_project(tmp_path):
+    if not {"3.12", "3.13"} <= set(_compatible_versions()):
+        pytest.skip("needs Python 3.12 and 3.13")
+    dest = tmp_path / "coverage_project"
+    shutil.copytree(COVERAGE_FIXTURE, dest)
     return dest
 
 
@@ -175,3 +185,24 @@ def test_concurrent_runs_share_venvs(sample_project):
         )
     for result in results:
         assert_ok(result)
+
+
+def total_coverage(result: subprocess.CompletedProcess[str]) -> str:
+    match = re.search(r"^TOTAL .* (\d+%)$", result.stdout, re.M)
+    assert match, result.stdout
+    return match.group(1)
+
+
+def test_coverage_combines_versions(coverage_project):
+    """Each version covers its own branch; the combined report has no misses."""
+    result = run_pytest(
+        coverage_project, "--python-versions=3.12,3.13", "--cov", "--cov-fail-under=100"
+    )
+    assert_ok(result)
+    assert total_coverage(result) == "100%"
+
+
+def test_coverage_single_version_misses_other_branch(coverage_project):
+    result = run_pytest(coverage_project, "--python-versions=3.13", "--cov")
+    assert_ok(result)
+    assert total_coverage(result) != "100%"

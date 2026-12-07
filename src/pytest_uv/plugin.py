@@ -67,7 +67,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         help=(
             "With --python-versions, run every version once per version of a "
             "dependency, e.g. --deps django=4.2,5.2 ('4.2' means 4.2.*, "
-            "anything else is a specifier such as '>=5,<6'). Repeat for more "
+            "anything else is one specifier clause such as '>=5'). Repeat for more "
             "packages to multiply them, or pass 'declared' ([tool.pytest-uv.deps])."
         ),
     )

@@ -53,7 +53,7 @@ extras = [[], ["postgres"], ["postgres", "redis"]]
 
 The dependency versions that `--deps declared` tests each version with; every package
 multiplies the matrix. Values follow `--deps`: `"4.2"` means `==4.2.*`, anything else is
-a specifier. See [Dependency versions](../guide/dependencies.md).
+one specifier clause such as `">=2.11"`. See [Dependency versions](../guide/dependencies.md).
 
 ```toml
 [tool.pytest-uv]

@@ -371,7 +371,7 @@ class TestPrepareEnvs:
     def test_deps_get_own_venvs_and_install_after_sync(self, project, fake_uv):
         (project / "uv.lock").write_text("lock")
         settings = _settings(project)
-        deps = [(("django", "4.2"),), (("django", ">=5,<6"),)]
+        deps = [(("django", "4.2"),), (("django", ">=5"),)]
         result = prepare_envs(["3.12"], settings, deps=deps)
 
         names = [e.python.parent.parent.name for e in result]
@@ -381,7 +381,7 @@ class TestPrepareEnvs:
         assert [e.deps for e in result] == deps
         installs = [c[4:] for c in fake_uv.uv_commands if c[:2] == ["pip", "install"]]
         assert ["django==4.2.*"] in installs
-        assert ["django>=5,<6"] in installs
+        assert ["django>=5"] in installs
         assert sum(c[:2] == ["pip", "check"] for c in fake_uv.uv_commands) == 2
         fake_uv.calls.clear()
         assert prepare_envs(["3.12"], settings, deps=deps) == result

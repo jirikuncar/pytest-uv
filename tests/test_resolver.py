@@ -189,9 +189,16 @@ class TestResolveDeps:
         ]
 
     def test_specifiers_and_duplicates(self):
-        assert resolve_deps(["django=4.2, 4.2,5"], {}) == [
+        assert resolve_deps(["django=4.2, 4.2,~=5.0,<6"], {}) == [
             (("django", "4.2"),),
-            (("django", "5"),),
+            (("django", "~=5.0"),),
+            (("django", "<6"),),
+        ]
+
+    def test_comma_always_separates_cells(self):
+        assert resolve_deps(["django=>=4.2,<5"], {}) == [
+            (("django", ">=4.2"),),
+            (("django", "<5"),),
         ]
 
     def test_declared(self):
@@ -216,6 +223,8 @@ class TestResolveDeps:
             (["dja ngo=4"], {}, "invalid package name"),
             (["django=not a version"], {}, "invalid version"),
             (["django=[x]"], {}, "invalid version"),
+            (["django=4.2.*"], {}, "invalid version '4.2.\\*'"),
+            (["django=4.2rc1"], {}, "invalid version"),
         ],
     )
     def test_errors(self, modes, pyproject, message):
@@ -227,7 +236,8 @@ class TestResolveDeps:
         [
             ("4.2", "django==4.2.*"),
             ("4.2.1", "django==4.2.1.*"),
-            (">=5,<6", "django>=5,<6"),
+            ("~=5.0", "django~=5.0"),
+            ("==4.2.*", "django==4.2.*"),
         ],
     )
     def test_requirement(self, value, expected):

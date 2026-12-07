@@ -64,7 +64,7 @@ xdist prints at start-up.
   set, `declared` reads `[tool.pytest-uv] extras`. The `python_extras` fixture holds
   the worker's set, such as `("postgres",)`.
 - `--deps django=4.2,5.2` tests each version against each Django version (`4.2` means
-  `==4.2.*`, `>=5,<6` is a specifier); repeat `--deps` for more packages, which multiply,
+  `==4.2.*`; one specifier clause such as `>=5` or `~=4.2` is also accepted, ranges with a comma are not); repeat `--deps` for more packages, which multiply,
   or use `declared` with `[tool.pytest-uv.deps]`. The `python_deps` fixture holds the
   worker's pins, such as `{"django": "4.2"}`.
 - `.pytest-uv/` is a cache with its own `.gitignore`; deleting it is always safe.

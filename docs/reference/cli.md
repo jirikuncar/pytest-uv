@@ -49,11 +49,11 @@ Without the option, each version is tested once without extras. See
 Runs every version once per version of a dependency, each in its own environment
 (`<venv-dir>/py3.13~django-4.2`) and worker. Requires `--python-versions`.
 
-| Value             | Meaning                                                                            |
-| ----------------- | ---------------------------------------------------------------------------------- |
-| `django=4.2,5.2`  | A bare version means `==4.2.*`; anything else, such as `>=5,<6`, is a specifier.   |
-| repeated `--deps` | Packages multiply: `--deps django=4.2,5.2 --deps pydantic=2.5,2.11` is four cells. |
-| `declared`        | The versions in [`[tool.pytest-uv.deps]`](configuration.md#deps).                  |
+| Value             | Meaning                                                                                        |
+| ----------------- | ---------------------------------------------------------------------------------------------- |
+| `django=4.2,5.2`  | A version means `==4.2.*`; a single specifier clause, such as `>=5` or `~=4.2`, is used as is. |
+| repeated `--deps` | Packages multiply: `--deps django=4.2,5.2 --deps pydantic=2.5,2.11` is four cells.             |
+| `declared`        | The versions in [`[tool.pytest-uv.deps]`](configuration.md#deps).                              |
 
 Without the option, dependencies resolve as the project says. See
 [Dependency versions](../guide/dependencies.md).

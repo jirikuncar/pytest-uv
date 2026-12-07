@@ -6,6 +6,7 @@ import hashlib
 import importlib.metadata
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -23,7 +24,7 @@ from packaging.specifiers import SpecifierSet
 from packaging.version import Version
 
 from ._lock import file_lock
-from .resolver import DepsSet, dep_requirement
+from .resolver import DepsSet, dep_requirement, is_bare_version
 
 DEFAULT_VENV_DIR = ".pytest-uv"
 STAMP_NAME = ".pytest-uv-stamp"
@@ -130,27 +131,20 @@ class Env:
 def env_label(version: str, extras: tuple[str, ...] = (), deps: DepsSet = ()) -> str:
     """``3.13``, ``3.13+postgres`` or ``3.13+postgres~django-4.2``."""
     return "+".join([version, *extras]) + "".join(
-        f"~{name}-{value}" if _is_bare(value) else f"~{name}{value}"
+        f"~{name}-{value}" if is_bare_version(value) else f"~{name}{value}"
         for name, value in deps
     )
 
 
 def env_dir_name(version: str, extras: tuple[str, ...] = (), deps: DepsSet = ()) -> str:
     """The venv directory: ``py<label>``, with specifiers replaced by a hash."""
-    safe = tuple(
-        (
-            name,
-            value
-            if _is_bare(value)
-            else hashlib.sha256(value.encode()).hexdigest()[:8],
-        )
+    pins = "".join(
+        f"~{name}-{value}"
+        if re.fullmatch(r"[A-Za-z0-9.]+", value) and is_bare_version(value)
+        else f"~{name}-{hashlib.sha256(value.encode()).hexdigest()[:12]}"
         for name, value in deps
     )
-    return "py" + env_label(version, extras, safe)
-
-
-def _is_bare(value: str) -> bool:
-    return dep_requirement("", value).endswith(".*")
+    return f"py{'+'.join([version, *extras])}{pins}"
 
 
 def prepare_envs(

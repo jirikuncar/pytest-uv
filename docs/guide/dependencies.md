@@ -13,8 +13,14 @@ uv run pytest --python-versions 3.12,3.13 --deps django=4.2,5.1,5.2
 ```
 
 That is six workers: `3.12~django-4.2`, `3.12~django-5.1` and so on, living in
-`.pytest-uv/py3.12~django-4.2`. A bare version such as `4.2` means `==4.2.*`; anything
-else is a specifier, so `--deps "django=>=4.2,<5"` is one cell with the newest match.
+`.pytest-uv/py3.12~django-4.2`. A version such as `4.2` means `==4.2.*`; anything
+else must be one specifier clause such as `>=5`, `<5` or `~=4.2`, which installs the
+newest match.
+
+Values are parsed with `packaging` as PEP 440 versions or specifiers, and only those two
+forms are accepted. The comma always separates versions, so ranges are not
+possible (`>=4.2,<5` is the two cells `>=4.2` and `<5`); use `~=4.2` or pin each
+version. `4.2.*` is written `4.2`.
 
 Repeat the option to multiply packages, and combine it with [extras](extras.md):
 

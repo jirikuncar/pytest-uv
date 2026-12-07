@@ -9,8 +9,7 @@ import subprocess
 from collections.abc import Iterable
 from typing import Any
 
-from packaging.requirements import InvalidRequirement, Requirement
-from packaging.specifiers import SpecifierSet
+from packaging.specifiers import InvalidSpecifier, Specifier, SpecifierSet
 from packaging.utils import canonicalize_name
 from packaging.version import InvalidVersion, Version
 
@@ -214,16 +213,16 @@ def _check_declared(sets: list[ExtrasSet], pyproject: dict[str, Any]) -> None:
 
 DepsSet = tuple[tuple[str, str], ...]
 
-_BARE_VERSION_RE = re.compile(r"\d+(\.\d+)*")
-
 
 def resolve_deps(modes: list[str] | None, pyproject: dict[str, Any]) -> list[DepsSet]:
     """Resolve the dependency versions each environment is pinned to.
 
     Args:
         modes: ``None`` (no pins) or values of ``--deps``: 'declared'
-            ([tool.pytest-uv.deps]) or 'name=v1,v2', where a bare version
-            such as '4.2' means '==4.2.*' and anything else is a specifier.
+            ([tool.pytest-uv.deps]) or 'name=v1,v2'. Each version is a
+            PEP 440 version, where '4.2' means '==4.2.*', or one PEP 440
+            specifier clause such as '>=5' or '~=4.2'; the comma separates
+            versions, so a clause cannot hold one: '>=4.2,<5' is two cells.
         pyproject: Parsed pyproject.toml contents.
 
     Returns:
@@ -259,11 +258,18 @@ def resolve_deps(modes: list[str] | None, pyproject: dict[str, Any]) -> list[Dep
     ]
 
 
+def is_bare_version(value: str) -> bool:
+    """Whether a ``--deps`` value is a version (``4.2``) and not a specifier."""
+    try:
+        Version(value)
+    except InvalidVersion:
+        return False
+    return True
+
+
 def dep_requirement(name: str, value: str) -> str:
     """The requirement installed for one pinned version, e.g. 'django==4.2.*'."""
-    if _BARE_VERSION_RE.fullmatch(value):
-        return f"{name}=={value}.*"
-    return f"{name}{value}"
+    return f"{name}=={value}.*" if is_bare_version(value) else f"{name}{value}"
 
 
 def _declared_deps(pyproject: dict[str, Any]) -> dict[str, list[str]]:
@@ -291,18 +297,24 @@ def _dep_name(name: str) -> str:
     return canonicalize_name(name)
 
 
+def _check_dep_value(name: str, value: str) -> None:
+    try:
+        Specifier(dep_requirement("", value))
+    except InvalidSpecifier as exc:
+        raise ValueError(
+            f"invalid version {value!r} for {name} in --deps; expected a version "
+            "such as '4.2' or one specifier clause such as '>=5' (a comma "
+            "always separates versions, so ranges are not possible)"
+        ) from exc
+
+
 def _dep_values(name: str, raw: list[str]) -> list[str]:
     values: list[str] = []
     for value in raw:
         value = value.strip()
         if not value:
             continue
-        try:
-            requirement = Requirement(dep_requirement(name, value))
-        except InvalidRequirement as exc:
-            raise ValueError(f"invalid version {value!r} for {name} in --deps") from exc
-        if requirement.extras or requirement.url or requirement.marker:
-            raise ValueError(f"invalid version {value!r} for {name} in --deps")
+        _check_dep_value(name, value)
         if value not in values:
             values.append(value)
     if not values:

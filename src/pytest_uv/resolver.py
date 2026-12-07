@@ -9,6 +9,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from packaging.specifiers import SpecifierSet
+from packaging.utils import canonicalize_name
 from packaging.version import InvalidVersion, Version
 
 _VERSION_RE = re.compile(r"[A-Za-z]*\d+(\.\d+){0,2}[A-Za-z0-9]*")
@@ -121,3 +122,89 @@ def parse_uv_python_list(output: str) -> list[Version]:
             continue
         versions.append(version)
     return versions
+
+
+_EXTRA_RE = re.compile(r"[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?")
+
+ExtrasSet = tuple[str, ...]
+
+
+def resolve_extras(mode: str | None, pyproject: dict[str, Any]) -> list[ExtrasSet]:
+    """Resolve the extras sets each version is tested with.
+
+    Args:
+        mode: ``None`` (no extras), 'declared' ([tool.pytest-uv].extras) or a
+            comma-separated list of sets, where '+' joins extras within a set
+            and '-' is the set without extras, e.g. '-,postgres,postgres+redis'.
+        pyproject: Parsed pyproject.toml contents.
+
+    Returns:
+        De-duplicated sets of normalized extra names, each sorted, in the
+        order given, e.g. [(), ('postgres',)].
+
+    Raises:
+        ValueError: If the mode or configuration is malformed, or an extra is
+            not in [project.optional-dependencies].
+    """
+    if mode is None:
+        return [()]
+    mode = mode.strip()
+    if mode == "declared":
+        try:
+            declared = pyproject["tool"]["pytest-uv"]["extras"]
+        except (KeyError, TypeError) as exc:
+            raise ValueError(
+                "--extras=declared requires [tool.pytest-uv].extras in pyproject.toml"
+            ) from exc
+        if not isinstance(declared, list) or not all(
+            isinstance(s, list) and all(isinstance(e, str) for e in s) for s in declared
+        ):
+            raise ValueError(
+                "[tool.pytest-uv].extras must be a list of lists of strings, "
+                'e.g. [[], ["postgres"]]'
+            )
+        sets: list[list[str]] = declared
+    else:
+        sets = [
+            [] if item.strip() == "-" else item.split("+")
+            for item in mode.split(",")
+            if item.strip()
+        ]
+    resolved: list[ExtrasSet] = []
+    for raw in sets:
+        extras = _normalize_extras(raw)
+        if extras not in resolved:
+            resolved.append(extras)
+    if not resolved:
+        raise ValueError(f"no extras sets in --extras={mode}")
+    _check_declared(resolved, pyproject)
+    return resolved
+
+
+def _normalize_extras(raw: Iterable[str]) -> ExtrasSet:
+    names: set[str] = set()
+    for extra in raw:
+        extra = extra.strip()
+        if not _EXTRA_RE.fullmatch(extra):
+            raise ValueError(
+                f"invalid extra {extra!r}; expected a list like "
+                "'-,postgres,postgres+redis'"
+            )
+        names.add(canonicalize_name(extra))
+    return tuple(sorted(names))
+
+
+def _check_declared(sets: list[ExtrasSet], pyproject: dict[str, Any]) -> None:
+    project = pyproject.get("project")
+    if not isinstance(project, dict) or "optional-dependencies" in project.get(
+        "dynamic", []
+    ):
+        return
+    known = {canonicalize_name(e) for e in project.get("optional-dependencies", {})}
+    unknown = sorted({e for s in sets for e in s} - known)
+    if unknown:
+        raise ValueError(
+            f"unknown extras {', '.join(unknown)}; "
+            "[project.optional-dependencies] defines "
+            f"{', '.join(sorted(known)) or 'none'}"
+        )

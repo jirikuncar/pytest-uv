@@ -49,8 +49,9 @@ uv run pytest --python-versions auto
 - **You run more than pytest.** Linters, type checkers, docs builds and packaging checks
   per version are what [tox](alternatives/vs-tox.md) and [nox](alternatives/vs-nox.md)
   are for.
-- **The matrix is not Python versions.** Testing against several versions of a
-  dependency (Django 4.2 and 5.2), or with and without an extra, needs tox or nox.
+- **The matrix is not Python versions or extras.** Testing against several versions
+  of a dependency (Django 4.2 and 5.2) needs tox or nox. With and without an extra
+  is [`--extras`](guide/extras.md).
 - **You want one version spread over many CPUs.** That is plain `pytest -n auto`
   ([pytest-xdist alone](alternatives/vs-xdist.md)). pytest-uv gives each version one
   worker, and refuses `-n` together with `--python-versions`.

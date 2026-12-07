@@ -8,7 +8,7 @@ from unittest.mock import patch
 import pytest
 from packaging.version import Version
 
-from pytest_uv.resolver import parse_uv_python_list, resolve_versions
+from pytest_uv.resolver import parse_uv_python_list, resolve_extras, resolve_versions
 
 
 class TestExplicitMode:
@@ -118,3 +118,55 @@ class TestParseUvPythonList:
     def test_skips_entries_with_bad_version(self):
         output = json.dumps([{"implementation": "cpython"}, _entry("garbage")])
         assert parse_uv_python_list(output) == []
+
+
+_EXTRAS_PROJECT = {
+    "project": {"optional-dependencies": {"postgres": [], "redis": [], "My_Extra": []}}
+}
+
+
+class TestResolveExtras:
+    def test_none_is_single_empty_set(self):
+        assert resolve_extras(None, {}) == [()]
+
+    @pytest.mark.parametrize(
+        ("mode", "expected"),
+        [
+            ("-", [()]),
+            ("-,postgres", [(), ("postgres",)]),
+            ("redis+postgres, postgres", [("postgres", "redis"), ("postgres",)]),
+            ("postgres+redis,redis+postgres,", [("postgres", "redis")]),
+            ("My_Extra", [("my-extra",)]),
+        ],
+    )
+    def test_explicit(self, mode, expected):
+        assert resolve_extras(mode, _EXTRAS_PROJECT) == expected
+
+    def test_declared(self):
+        pyproject = {
+            **_EXTRAS_PROJECT,
+            "tool": {"pytest-uv": {"extras": [[], ["redis", "postgres"]]}},
+        }
+        assert resolve_extras("declared", pyproject) == [(), ("postgres", "redis")]
+
+    @pytest.mark.parametrize(
+        ("mode", "pyproject", "message"),
+        [
+            ("declared", _EXTRAS_PROJECT, "requires \\[tool.pytest-uv\\].extras"),
+            ("declared", {"tool": {"pytest-uv": {"extras": ["a"]}}}, "list of lists"),
+            ("postgres+", _EXTRAS_PROJECT, "invalid extra ''"),
+            ("post gres", _EXTRAS_PROJECT, "invalid extra"),
+            (",", _EXTRAS_PROJECT, "no extras sets"),
+            ("mysql", _EXTRAS_PROJECT, "unknown extras mysql;.*my-extra, postgres"),
+            ("x", {"project": {}}, "unknown extras x;.*defines none"),
+        ],
+    )
+    def test_invalid(self, mode, pyproject, message):
+        with pytest.raises(ValueError, match=message):
+            resolve_extras(mode, pyproject)
+
+    @pytest.mark.parametrize(
+        "pyproject", [{}, {"project": {"dynamic": ["optional-dependencies"]}}]
+    )
+    def test_unchecked_without_static_extras(self, pyproject):
+        assert resolve_extras("anything", pyproject) == [("anything",)]

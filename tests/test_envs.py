@@ -151,6 +151,34 @@ class TestEnvCommand:
     def test_pip_install_without_lockfile(self, project):
         assert env_command("3.12", _settings(project)) == ["pip", "install", "-e", "."]
 
+    def test_sync_extras(self, project):
+        (project / "uv.lock").write_text("")
+        settings = _settings(project, **{"sync-args": ["--no-dev"]})
+        assert env_command("3.12", settings, ("pg", "redis")) == [
+            "sync",
+            "--frozen",
+            "--python",
+            "3.12",
+            "--extra",
+            "pg",
+            "--extra",
+            "redis",
+            "--no-dev",
+        ]
+
+    @pytest.mark.parametrize(
+        ("extras", "target"), [(("pg",), ".[test,pg]"), (("test",), ".[test]")]
+    )
+    def test_pip_extras_join_default_target(self, project, extras, target):
+        pyproject = {"project": {"optional-dependencies": {"test": [], "pg": []}}}
+        settings = Settings.from_pyproject(pyproject, project)
+        assert env_command("3.12", settings, extras) == ["pip", "install", "-e", target]
+
+    def test_pip_extras_reject_custom_install_args(self, project):
+        settings = _settings(project, **{"install-args": ["-e", "."]})
+        with pytest.raises(pytest.UsageError, match="custom .*install-args"):
+            env_command("3.12", settings, ("pg",))
+
 
 class TestComputeFingerprint:
     def test_stable(self, project):
@@ -309,6 +337,36 @@ class TestPrepareEnvs:
             "py3.12",
             "py3.13",
         ]
+
+    def test_extras_get_own_venvs(self, project, fake_uv):
+        (project / "uv.lock").write_text("lock")
+        settings = _settings(project)
+        result = prepare_envs(["3.12", "3.13"], settings, extras=[(), ("a", "b")])
+
+        assert [(e.label, e.python.parent.parent.name) for e in result] == [
+            ("3.12", "py3.12"),
+            ("3.12+a+b", "py3.12+a+b"),
+            ("3.13", "py3.13"),
+            ("3.13+a+b", "py3.13+a+b"),
+        ]
+        syncs = sorted(c[3:] for c in fake_uv.uv_commands if c[0] == "sync")
+        assert syncs == [
+            ["3.12"],
+            ["3.12", "--extra", "a", "--extra", "b"],
+            ["3.13"],
+            ["3.13", "--extra", "a", "--extra", "b"],
+        ]
+        fake_uv.calls.clear()
+        assert prepare_envs(["3.12", "3.13"], settings, extras=[(), ("a", "b")]) == (
+            result
+        )
+        assert fake_uv.calls == []
+
+    def test_invalid_extras_build_nothing(self, project, fake_uv):
+        settings = _settings(project, **{"install-args": ["."]})
+        with pytest.raises(pytest.UsageError):
+            prepare_envs(["3.12"], settings, extras=[(), ("a",)])
+        assert fake_uv.calls == []
 
 
 class TestRun:

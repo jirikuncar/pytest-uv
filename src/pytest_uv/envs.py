@@ -47,6 +47,7 @@ class Settings:
 
     Keys:
         versions: list used by ``--python-versions=declared``.
+        extras: list of extras sets used by ``--extras=declared``.
         venv-dir: where venvs live, default ``.pytest-uv``.
         sync-args: extra ``uv sync`` arguments when ``uv.lock`` exists,
             default ``[]`` (uv's default groups, i.e. ``dev``, apply).
@@ -60,6 +61,7 @@ class Settings:
     venv_dir: Path
     sync_args: tuple[str, ...]
     install_args: tuple[str, ...]
+    default_install: bool = True
 
     @property
     def lockfile(self) -> Path:
@@ -83,6 +85,7 @@ class Settings:
                 if install_args is not None
                 else tuple(default_install_args(pyproject, root))
             ),
+            default_install=install_args is None,
         )
 
 
@@ -108,22 +111,33 @@ def default_install_args(pyproject: dict[str, Any], root: Path) -> list[str]:
 
 @dataclass(frozen=True)
 class Env:
-    """A prepared per-version environment."""
+    """A prepared environment for one version and extras set."""
 
     version: str
     python: Path
     full_version: str
     sys_path: tuple[str, ...]
+    extras: tuple[str, ...] = ()
+
+    @property
+    def label(self) -> str:
+        return env_label(self.version, self.extras)
+
+
+def env_label(version: str, extras: tuple[str, ...] = ()) -> str:
+    """``3.13`` or ``3.13+postgres``; the venv directory is ``py<label>``."""
+    return "+".join([version, *extras])
 
 
 def prepare_envs(
     versions: list[str],
     settings: Settings,
     *,
+    extras: list[tuple[str, ...]] | None = None,
     uv: str = "uv",
     log: Log | None = None,
 ) -> list[Env]:
-    """Create or reuse one venv per version, in parallel.
+    """Create or reuse one venv per version and extras set, in parallel.
 
     Each venv is guarded by a file lock so concurrent pytest runs do not race.
     uv output is captured unless ``log`` is given, in which case every line is
@@ -133,10 +147,12 @@ def prepare_envs(
     gitignore = settings.venv_dir / ".gitignore"
     if not gitignore.exists():
         gitignore.write_text("*\n")
-    with ThreadPoolExecutor(max_workers=max(len(versions), 1)) as pool:
+    cells = [
+        (v, e, env_command(v, settings, e)) for v in versions for e in (extras or [()])
+    ]
+    with ThreadPoolExecutor(max_workers=max(len(cells), 1)) as pool:
         futures = [
-            pool.submit(_prepare_env, version, settings, uv, log)
-            for version in versions
+            pool.submit(_prepare_env, *cell, settings, uv, log) for cell in cells
         ]
         return [f.result() for f in futures]
 
@@ -148,11 +164,40 @@ def python_bin_path(env_path: Path) -> Path:
     return env_path / "bin" / "python"
 
 
-def env_command(version: str, settings: Settings) -> list[str]:
-    """The uv command that installs the project into the venv (sans paths)."""
+def env_command(
+    version: str, settings: Settings, extras: tuple[str, ...] = ()
+) -> list[str]:
+    """The uv command that installs the project into the venv (sans paths).
+
+    Without ``uv.lock``, extras are added to the editable install of the
+    default ``install-args``; custom ``install-args`` cannot take extras.
+    """
     if settings.lockfile.exists():
-        return ["sync", "--frozen", "--python", version, *settings.sync_args]
-    return ["pip", "install", *settings.install_args]
+        extra_args = [arg for e in extras for arg in ("--extra", e)]
+        return [
+            "sync",
+            "--frozen",
+            "--python",
+            version,
+            *extra_args,
+            *settings.sync_args,
+        ]
+    install_args = list(settings.install_args)
+    if extras:
+        if not settings.default_install or install_args[:1] != ["-e"]:
+            raise pytest.UsageError(
+                "pytest-uv: --extras needs uv.lock or the default install-args; "
+                "with custom [tool.pytest-uv].install-args, name the extras there"
+            )
+        install_args[1] = _with_extras(install_args[1], extras)
+    return ["pip", "install", *install_args]
+
+
+def _with_extras(target: str, extras: tuple[str, ...]) -> str:
+    path, _, current = target.partition("[")
+    names = [n for n in current.rstrip("]").split(",") if n]
+    names += [e for e in extras if e not in names]
+    return f"{path}[{','.join(names)}]"
 
 
 def compute_fingerprint(root: Path, version: str, command: list[str]) -> str:
@@ -213,23 +258,32 @@ def read_stamp(env_path: Path, fingerprint: str) -> Env | None:
         python=python,
         full_version=str(data.get("python", "")),
         sys_path=tuple(data["sys_path"]),
+        extras=tuple(data.get("extras", ())),
     )
 
 
-def _prepare_env(version: str, settings: Settings, uv: str, log: Log | None) -> Env:
-    env_path = settings.venv_dir / f"py{version}"
-    command = env_command(version, settings)
+def _prepare_env(
+    version: str,
+    extras: tuple[str, ...],
+    command: list[str],
+    settings: Settings,
+    uv: str,
+    log: Log | None,
+) -> Env:
+    name = f"py{env_label(version, extras)}"
+    env_path = settings.venv_dir / name
     fingerprint = compute_fingerprint(settings.root, version, command)
-    with file_lock(settings.venv_dir / f".py{version}.lock"):
+    with file_lock(settings.venv_dir / f".{name}.lock"):
         cached = read_stamp(env_path, fingerprint)
         if cached is not None:
             return cached
-        env = _build_env(version, env_path, command, settings, uv, log)
+        env = _build_env(version, extras, env_path, command, settings, uv, log)
         (env_path / STAMP_NAME).write_text(
             json.dumps(
                 {
                     "fingerprint": fingerprint,
                     "version": version,
+                    "extras": list(extras),
                     "python": env.full_version,
                     "sys_path": list(env.sys_path),
                 },
@@ -241,6 +295,7 @@ def _prepare_env(version: str, settings: Settings, uv: str, log: Log | None) -> 
 
 def _build_env(
     version: str,
+    extras: tuple[str, ...],
     env_path: Path,
     command: list[str],
     settings: Settings,
@@ -249,7 +304,7 @@ def _build_env(
 ) -> Env:
     python = python_bin_path(env_path)
     run_env = {k: v for k, v in os.environ.items() if k != "VIRTUAL_ENV"}
-    prefix = f"[py{version}] "
+    prefix = f"[py{env_label(version, extras)}] "
 
     def run(*args: str, extra_env: dict[str, str] | None = None) -> None:
         _run([uv, *args], settings.root, {**run_env, **(extra_env or {})}, log, prefix)
@@ -274,6 +329,7 @@ def _build_env(
         python=python,
         full_version=probe["python"],
         sys_path=tuple(probe["sys_path"]),
+        extras=extras,
     )
 
 

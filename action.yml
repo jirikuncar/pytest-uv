@@ -11,6 +11,11 @@ inputs:
       'auto' (every final CPython matching requires-python), 'declared'
       ([tool.pytest-uv].versions) or a list such as '3.12,3.13'.
     default: auto
+  extras:
+    description: >-
+      Extras sets passed to pytest as --extras, e.g. '-,postgres,postgres+redis'
+      or 'declared'; empty tests without extras.
+    default: ""
   pytest-args:
     description: Extra arguments for pytest, split like a shell command line.
     default: ""
@@ -73,8 +78,11 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       env:
         VERSIONS: ${{ steps.versions.outputs.python-versions }}
+        EXTRAS: ${{ inputs.extras }}
         PYTEST_ARGS: ${{ inputs.pytest-args }}
       run: >-
         uv run --no-sync python -c 'import os, shlex, sys, pytest;
+        extras = os.environ["EXTRAS"].strip();
         sys.exit(pytest.main(["--python-versions", os.environ["VERSIONS"],
+        *(["--extras", extras] if extras else []),
         *shlex.split(os.environ["PYTEST_ARGS"])]))'

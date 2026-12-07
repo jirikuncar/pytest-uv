@@ -35,6 +35,7 @@ jobs:
 | Input               | Default | Meaning                                                                                                  |
 | ------------------- | ------- | -------------------------------------------------------------------------------------------------------- |
 | `python-versions`   | `auto`  | `auto` (final CPython releases uv can download that match `requires-python`), `declared`, or `3.12,3.13` |
+| `extras`            | empty   | extras sets passed as `--extras`, e.g. `-,postgres` or `declared`; empty tests without extras            |
 | `pytest-args`       | empty   | extra pytest arguments, split like a shell command line                                                  |
 | `working-directory` | `.`     | directory with `pyproject.toml`                                                                          |
 | `sync`              | `true`  | run `uv sync` first, with `--locked` when `uv.lock` exists                                               |

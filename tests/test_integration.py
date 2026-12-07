@@ -177,6 +177,43 @@ def test_uv_lock_uses_sync(sample_project):
     assert not (sample_project / ".venv").exists()
 
 
+@pytest.mark.parametrize("locked", [False, True], ids=["pip", "sync"])
+def test_extras_matrix(sample_project, locked):
+    pyproject = sample_project / "pyproject.toml"
+    pyproject.write_text(
+        pyproject.read_text().replace(
+            'requires-python = ">=3.11"\n',
+            'requires-python = ">=3.11"\noptional-dependencies = {cli = ["six"]}\n',
+        )
+    )
+    (sample_project / "tests" / "test_extras.py").write_text(
+        "import importlib.util\n\n\n"
+        "def test_extra_installed(python_extras):\n"
+        '    has_six = importlib.util.find_spec("six") is not None\n'
+        '    assert has_six == ("cli" in python_extras)\n'
+    )
+    if locked:
+        lock = subprocess.run(
+            [shutil.which("uv"), "lock"],
+            cwd=sample_project,
+            capture_output=True,
+            text=True,
+            timeout=TIMEOUT,
+        )
+        assert lock.returncode == 0, lock.stderr
+    version = VERSIONS[0]
+    result = run_pytest(
+        sample_project,
+        f"--python-versions={version}",
+        "--extras=-,cli",
+        "tests/test_extras.py",
+    )
+    assert_ok(result)
+    assert passed(result) == 2
+    assert re.search(rf"^pytest-uv: {version} .*, {version}\+cli ", result.stdout, re.M)
+    assert (sample_project / ".pytest-uv" / f"py{version}+cli").is_dir()
+
+
 def test_concurrent_runs_share_venvs(sample_project):
     versions = f"--python-versions={','.join(VERSIONS)}"
     with ThreadPoolExecutor(2) as pool:

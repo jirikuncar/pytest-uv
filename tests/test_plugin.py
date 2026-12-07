@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import sys
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -32,16 +33,26 @@ def fake_envs(monkeypatch):
     """Replace prepare_envs; records its arguments and returns fake envs."""
     calls = []
 
-    def prepare(versions, settings, *, uv, log):
-        calls.append(SimpleNamespace(versions=versions, settings=settings, log=log))
-        return [
+    def prepare(versions, settings, *, extras, uv, log):
+        calls.append(
+            SimpleNamespace(
+                versions=versions, extras=extras, settings=settings, log=log
+            )
+        )
+        envs = [
             Env(
                 version=v,
-                python=settings.venv_dir / f"py{v}" / "bin" / "python",
+                python=Path(),
                 full_version=f"{v}.1",
                 sys_path=(f"/venvs/py{v}/lib/python{v}", f"/venvs/py{v}/site-packages"),
+                extras=e,
             )
             for v in versions
+            for e in extras
+        ]
+        return [
+            replace(env, python=settings.venv_dir / f"py{env.label}" / "bin" / "python")
+            for env in envs
         ]
 
     monkeypatch.setattr(plugin, "prepare_envs", prepare)
@@ -133,6 +144,38 @@ class TestConfigure:
         assert config.option.dist == "each"
         assert fake_envs[0].versions == ["3.11", "3.13"]
 
+    def test_one_worker_per_version_and_extras(
+        self, pytester, fake_envs, restore_xdist_sys_path
+    ):
+        pytester.makepyprojecttoml(
+            """
+            [project]
+            name = "demo"
+            optional-dependencies = {pg = [], redis = []}
+            """
+        )
+        config = pytester.parseconfigure(
+            "--python-versions=3.12", "--extras=-,redis+pg"
+        )
+        venvs = pytester.path / ".pytest-uv"
+        assert config.option.tx == [
+            f"popen//python={venvs / 'py3.12' / 'bin' / 'python'}",
+            f"popen//python={venvs / 'py3.12+pg+redis' / 'bin' / 'python'}",
+        ]
+        assert fake_envs[0].extras == [(), ("pg", "redis")]
+        assert plugin.pytest_report_header(config) == (
+            "pytest-uv: 3.12 (3.12.1), 3.12+pg+redis (3.12.1)"
+        )
+
+    def test_extras_without_versions(self, project):
+        with pytest.raises(pytest.UsageError, match="--extras requires"):
+            project.parseconfigure("--extras=-")
+
+    def test_unknown_extra(self, project, fake_envs):
+        result = project.runpytest("--python-versions=3.12", "--extras=pg")
+        assert result.ret == pytest.ExitCode.USAGE_ERROR
+        result.stderr.fnmatch_lines(["*pytest-uv: unknown extras pg*"])
+
     @pytest.mark.parametrize(
         ("args", "dist"),
         [(["--python-versions=3.12"], "each"), ([], "no")],
@@ -208,6 +251,7 @@ class TestConfigureNode:
         plugin.pytest_configure_node(node)
 
         assert node.workerinput["python_version"] == "3.12"
+        assert node.workerinput["python_extras"] == []
         head = [] if sys.flags.safe_path else controller[:1]
         assert xdist.workermanage._sys_path == [
             *head,
@@ -263,6 +307,19 @@ class TestPythonVersionFixture:
     def test_reads_workerinput(self):
         config = SimpleNamespace(workerinput={"python_version": "3.13"})
         assert plugin._worker_python_version(config) == "3.13"
+
+
+class TestPythonExtrasFixture:
+    def test_none_without_plugin(self, pytester):
+        pytester.makepyfile(
+            "def test_it(python_extras):\n    assert python_extras is None\n"
+        )
+        pytester.runpytest().assert_outcomes(passed=1)
+
+    def test_reads_workerinput(self):
+        workerinput = {"python_version": "3.13", "python_extras": ["pg"]}
+        config = SimpleNamespace(workerinput=workerinput)
+        assert plugin._worker_python_extras(config) == ("pg",)
 
 
 class TestReportHeader:

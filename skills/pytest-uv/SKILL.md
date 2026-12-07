@@ -59,14 +59,18 @@ xdist prints at start-up.
   one worker per version. `-n 0` cancels an `-n` from `addopts`.
 - Tests that need the running version read the `python_version` fixture: `"3.13"` on
   a pytest-uv worker, `None` without `--python-versions`.
+- `--extras=-,postgres` tests each version without extras and with `postgres`, one
+  environment and worker each (`.pytest-uv/py3.13+postgres`); `+` joins extras in a
+  set, `declared` reads `[tool.pytest-uv] extras`. The `python_extras` fixture holds
+  the worker's set, such as `("postgres",)`.
 - `.pytest-uv/` is a cache with its own `.gitignore`; deleting it is always safe.
 - A failing `uv` step stops the run with a usage error that includes uv's stderr.
   Add `-v` to stream uv's output while it runs.
 
 ## When not to use it
 
-- To test other interpreters (PyPy, free-threaded builds) or several dependency
-  sets per version, use a CI matrix or nox.
+- To test other interpreters (PyPy, free-threaded builds) or several versions of a
+  dependency, use a CI matrix or nox.
 - For a single version, run plain `uv run pytest`.
 
 ## Reference

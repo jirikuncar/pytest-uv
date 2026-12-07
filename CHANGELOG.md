@@ -6,6 +6,12 @@ All notable changes to pytest-uv. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `--extras=-,postgres,postgres+redis` runs every version once per set of extras, each
+  in its own environment and worker; `--extras declared` reads `[tool.pytest-uv] extras`. The `python_extras` fixture holds the worker's set, and the Action has an
+  `extras` input. See [Extras](https://jirikuncar.github.io/pytest-uv/guide/extras/).
+
 ### Fixed
 
 - `--cov` (pytest-cov) with `--python-versions` crashed with `'Central' object has no attribute 'configure_node'`. Coverage from every version now combines into one

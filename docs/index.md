@@ -49,5 +49,6 @@ Four tests, three versions, twelve results.
 | Run it in CI                   | [GitHub Actions](recipes/ci.md)                                               |
 | Debug a failure on one version | [Debugging failures](guide/debugging.md)                                      |
 | Measure coverage               | [Coverage](guide/coverage.md)                                                 |
+| Test with and without extras   | [Extras](guide/extras.md)                                                     |
 | Look up an option or setting   | [Command line](reference/cli.md), [Configuration](reference/configuration.md) |
 | Let a coding agent use it      | [Coding agents](recipes/agents.md)                                            |

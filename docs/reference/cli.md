@@ -1,10 +1,10 @@
 ---
-description: "Reference for the pytest-uv command-line option --python-versions: its values, how it sets up pytest-xdist, and the options it cannot be combined with."
+description: "Reference for the pytest-uv command-line options --python-versions and --extras: their values, how they set up pytest-xdist, and the options they cannot be combined with."
 ---
 
 # Command line
 
-pytest-uv adds one option to pytest. It appears under `Multi-version testing with uv`
+pytest-uv adds two options to pytest. They appear under `Multi-version testing with uv`
 in `pytest --help`.
 
 ## `--python-versions`
@@ -23,15 +23,32 @@ See [Choosing versions](../guide/versions.md) for when to use which.
 
 Without the option, pytest-uv does nothing.
 
+## `--extras`
+
+```text
+--extras=SETS
+```
+
+Runs every version once per set of the project's extras, each in its own environment
+(`<venv-dir>/py3.13+postgres`) and worker. Requires `--python-versions`.
+
+| Value                       | Meaning                                                                |
+| --------------------------- | ---------------------------------------------------------------------- |
+| `-,postgres,postgres+redis` | Comma-separated sets; `+` joins extras within a set, `-` is no extras. |
+| `declared`                  | The sets in [`[tool.pytest-uv] extras`](configuration.md#extras).      |
+
+Without the option, each version is tested once without extras. See
+[Extras](../guide/extras.md).
+
 ## What it sets for pytest-xdist
 
 With `--python-versions`, pytest-uv configures xdist itself:
 
-| xdist option           | Value                                                             |
-| ---------------------- | ----------------------------------------------------------------- |
-| `--tx`                 | One `popen//python=<venv-dir>/py<version>/bin/python` per version |
-| `--dist`               | `each`: every test runs on every worker, so once per version      |
-| `--max-worker-restart` | Four per version, unless set                                      |
+| xdist option           | Value                                                                 |
+| ---------------------- | --------------------------------------------------------------------- |
+| `--tx`                 | One `popen//python=<venv-dir>/py<version>/bin/python` per environment |
+| `--dist`               | `each`: every test runs on every worker, so once per environment      |
+| `--max-worker-restart` | Four per environment, unless set                                      |
 
 ## Options it cannot be combined with
 
@@ -55,6 +72,8 @@ with messages starting `pytest-uv:`:
 - no Python version matches (`auto` with no suitable interpreter);
 - `declared` without `[tool.pytest-uv] versions`, or `auto` without `requires-python`;
 - a version that is not a valid version request;
+- `--extras` without `--python-versions`, an extra that `[project.optional-dependencies]`
+  does not define, or `--extras` with custom `install-args` and no `uv.lock`;
 - an invalid `[tool.pytest-uv]` value (for example `sync-args` that is not a list of strings);
 - `uv` not found on `PATH` (or in the `UV` environment variable);
 - uv failed to build an environment (the message includes uv's output);

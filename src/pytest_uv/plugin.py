@@ -13,13 +13,14 @@ from typing import Any
 
 import pytest
 
-from .envs import Env, Log, Settings, prepare_envs, python_bin_path
-from .resolver import resolve_versions
+from .envs import Env, Log, Settings, env_label, prepare_envs, python_bin_path
+from .resolver import ExtrasSet, resolve_extras, resolve_versions
 
 
 @dataclass
 class _State:
     versions: list[str]
+    extras: list[ExtrasSet] = field(default_factory=lambda: [()])
     envs: dict[str, Env] = field(default_factory=dict)
     sys_path_head: list[str] = field(default_factory=list)
     xdist_sys_path: list[str] | None = None
@@ -42,6 +43,18 @@ def pytest_addoption(parser: pytest.Parser) -> None:
             "versions matching requires-python), 'declared' ([tool.pytest-uv] "
             "versions) or a list like '3.12,3.13'. Not combinable with -n or "
             "--dist other than 'each'."
+        ),
+    )
+    group.addoption(
+        "--extras",
+        dest="python_extras",
+        default=None,
+        metavar="SETS",
+        help=(
+            "With --python-versions, run every version once per set of the "
+            "project's extras. SETS is 'declared' ([tool.pytest-uv] extras) or "
+            "a list like '-,postgres,postgres+redis', where '+' joins extras "
+            "and '-' is the set without extras."
         ),
     )
 
@@ -72,7 +85,10 @@ def pytest_configure(config: pytest.Config) -> None:
     if hasattr(config, "workerinput"):
         return
     mode = config.getoption("python_versions", default=None)
+    extras_mode = config.getoption("python_extras", default=None)
     if mode is None:
+        if extras_mode is not None:
+            raise pytest.UsageError("pytest-uv: --extras requires --python-versions")
         return
 
     root = config.rootpath
@@ -82,6 +98,7 @@ def pytest_configure(config: pytest.Config) -> None:
     uv = _find_uv()
     try:
         versions = resolve_versions(mode, pyproject, uv)
+        extras = resolve_extras(extras_mode, pyproject)
     except ValueError as exc:
         raise pytest.UsageError(f"pytest-uv: {exc}") from exc
     if not versions:
@@ -89,13 +106,13 @@ def pytest_configure(config: pytest.Config) -> None:
             f"pytest-uv: no Python versions matched --python-versions={mode}"
         )
 
-    state = _State(versions=versions)
+    state = _State(versions=versions, extras=extras)
     config.stash[_STATE] = state
     if config.option.collectonly:
         return
 
     xdist_sys_path = _xdist_sys_path()
-    envs = prepare_envs(versions, settings, uv=uv, log=_make_log(config))
+    envs = prepare_envs(versions, settings, extras=extras, uv=uv, log=_make_log(config))
     state.envs = {str(env.python): env for env in envs}
     state.xdist_sys_path = xdist_sys_path
     state.original_sys_path = list(xdist_sys_path)
@@ -194,6 +211,7 @@ def pytest_configure_node(node: Any) -> None:
     if env is None:
         return
     node.workerinput["python_version"] = env.version
+    node.workerinput["python_extras"] = list(env.extras)
     state.xdist_sys_path[:] = [*state.sys_path_head, *env.sys_path]
 
 
@@ -208,9 +226,9 @@ def pytest_report_header(config: pytest.Config) -> str | None:
     if state is None:
         return None
     if state.envs:
-        listed = [f"{e.version} ({e.full_version})" for e in state.envs.values()]
+        listed = [f"{e.label} ({e.full_version})" for e in state.envs.values()]
     else:
-        listed = state.versions
+        listed = [env_label(v, e) for v in state.versions for e in state.extras]
     return "pytest-uv: " + ", ".join(listed)
 
 
@@ -221,6 +239,22 @@ def python_version(request: pytest.FixtureRequest) -> str | None:
     ``None`` when not running under ``--python-versions``.
     """
     return _worker_python_version(request.config)
+
+
+@pytest.fixture(scope="session")
+def python_extras(request: pytest.FixtureRequest) -> tuple[str, ...] | None:
+    """The extras this worker's environment was built with (e.g. ``("postgres",)``).
+
+    ``None`` when not running under ``--python-versions``.
+    """
+    return _worker_python_extras(request.config)
+
+
+def _worker_python_extras(config: Any) -> tuple[str, ...] | None:
+    workerinput = getattr(config, "workerinput", None)
+    if workerinput is None or "python_version" not in workerinput:
+        return None
+    return tuple(workerinput.get("python_extras", ()))
 
 
 def _worker_python_version(config: Any) -> str | None:

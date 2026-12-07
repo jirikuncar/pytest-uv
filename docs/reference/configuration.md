@@ -1,5 +1,5 @@
 ---
-description: "Reference for every [tool.pytest-uv] setting in pyproject.toml: versions, venv-dir, sync-args and install-args."
+description: "Reference for every [tool.pytest-uv] setting in pyproject.toml: versions, extras, venv-dir, sync-args and install-args."
 ---
 
 # Configuration
@@ -10,6 +10,7 @@ key is optional; a value of the wrong type stops pytest with a usage error.
 ```toml
 [tool.pytest-uv]
 versions = ["3.11", "3.12", "3.13", "3.14"]
+extras = [[], ["postgres"]]
 venv-dir = ".pytest-uv"
 sync-args = ["--no-default-groups", "--group", "test"]
 install-args = ["-e", ".", "--group", "test"]
@@ -18,6 +19,7 @@ install-args = ["-e", ".", "--group", "test"]
 | Key                             | Type            | Default                   | Used by                      |
 | ------------------------------- | --------------- | ------------------------- | ---------------------------- |
 | [`versions`](#versions)         | list of strings | none                      | `--python-versions declared` |
+| [`extras`](#extras)             | list of lists   | none                      | `--extras declared`          |
 | [`venv-dir`](#venv-dir)         | string          | `".pytest-uv"`            | all modes                    |
 | [`sync-args`](#sync-args)       | list of strings | `[]`                      | projects with `uv.lock`      |
 | [`install-args`](#install-args) | list of strings | `["-e", "."]` plus groups | projects without `uv.lock`   |
@@ -34,6 +36,16 @@ versions = ["3.11", "3.12", "3.13", "3.14"]
 ```
 
 Required for `declared`; ignored by the other modes.
+
+## `extras`
+
+The extras sets that `--extras declared` tests each version with; `[]` is the set
+without extras. See [Extras](../guide/extras.md).
+
+```toml
+[tool.pytest-uv]
+extras = [[], ["postgres"], ["postgres", "redis"]]
+```
 
 ## `venv-dir`
 
@@ -87,6 +99,10 @@ those dependency groups that `pyproject.toml` defines.
 install-args = ["-e", ".[test]"]                            # an extra
 # install-args = ["-e", ".", "-r", "requirements-test.txt"]  # a requirements file
 ```
+
+With `--extras`, the extras are added to the editable install
+(`-e .[test,postgres]`). Custom `install-args` cannot take `--extras`; name the extras
+in them instead, or add a `uv.lock`.
 
 In both modes, pytest, pytest-xdist and pytest-uv are installed afterwards if the
 environment lacks them.

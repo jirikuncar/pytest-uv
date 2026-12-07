@@ -368,6 +368,40 @@ class TestPrepareEnvs:
             prepare_envs(["3.12"], settings, extras=[(), ("a",)])
         assert fake_uv.calls == []
 
+    def test_deps_get_own_venvs_and_install_after_sync(self, project, fake_uv):
+        (project / "uv.lock").write_text("lock")
+        settings = _settings(project)
+        deps = [(("django", "4.2"),), (("django", ">=5,<6"),)]
+        result = prepare_envs(["3.12"], settings, deps=deps)
+
+        names = [e.python.parent.parent.name for e in result]
+        assert names[0] == "py3.12~django-4.2"
+        assert names[1].startswith("py3.12~django")
+        assert "<" not in names[1]
+        assert [e.deps for e in result] == deps
+        installs = [c[4:] for c in fake_uv.uv_commands if c[:2] == ["pip", "install"]]
+        assert ["django==4.2.*"] in installs
+        assert ["django>=5,<6"] in installs
+        assert sum(c[:2] == ["pip", "check"] for c in fake_uv.uv_commands) == 2
+        fake_uv.calls.clear()
+        assert prepare_envs(["3.12"], settings, deps=deps) == result
+        assert fake_uv.calls == []
+
+    def test_deps_join_pip_install_without_lockfile(self, project, fake_uv):
+        prepare_envs(["3.12"], _settings(project), deps=[(("django", "4.2"),)])
+        install = [c for c in fake_uv.uv_commands if c[:2] == ["pip", "install"]]
+        assert install[0][-3:] == ["-e", ".", "django==4.2.*"]
+
+    def test_changing_deps_rebuilds(self, project, fake_uv):
+        settings = _settings(project)
+        prepare_envs(["3.12"], settings, deps=[(("django", "4.2"),)])
+        fake_uv.calls.clear()
+        prepare_envs(["3.12"], settings, deps=[(("django", "4.2"),)])
+        assert fake_uv.calls == []
+        (project / ".pytest-uv" / "py3.12~django-4.2" / STAMP_NAME).write_text("{}")
+        prepare_envs(["3.12"], settings, deps=[(("django", "4.2"),)])
+        assert fake_uv.calls
+
 
 class TestRun:
     def test_failure_raises_usage_error_with_stderr(self, tmp_path):

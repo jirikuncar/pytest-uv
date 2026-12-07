@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import re
 import subprocess
 from collections.abc import Iterable
 from typing import Any
 
+from packaging.requirements import InvalidRequirement, Requirement
 from packaging.specifiers import SpecifierSet
 from packaging.utils import canonicalize_name
 from packaging.version import InvalidVersion, Version
@@ -208,3 +210,101 @@ def _check_declared(sets: list[ExtrasSet], pyproject: dict[str, Any]) -> None:
             "[project.optional-dependencies] defines "
             f"{', '.join(sorted(known)) or 'none'}"
         )
+
+
+DepsSet = tuple[tuple[str, str], ...]
+
+_BARE_VERSION_RE = re.compile(r"\d+(\.\d+)*")
+
+
+def resolve_deps(modes: list[str] | None, pyproject: dict[str, Any]) -> list[DepsSet]:
+    """Resolve the dependency versions each environment is pinned to.
+
+    Args:
+        modes: ``None`` (no pins) or values of ``--deps``: 'declared'
+            ([tool.pytest-uv.deps]) or 'name=v1,v2', where a bare version
+            such as '4.2' means '==4.2.*' and anything else is a specifier.
+        pyproject: Parsed pyproject.toml contents.
+
+    Returns:
+        The product of every package's versions, in the order given, e.g.
+        [(('django', '4.2'),), (('django', '5.2'),)].
+
+    Raises:
+        ValueError: If a value or the configuration is malformed, or a
+            package is listed twice.
+    """
+    if not modes:
+        return [()]
+    packages: dict[str, list[str]] = {}
+    for mode in modes:
+        mode = mode.strip()
+        if mode == "declared":
+            items = list(_declared_deps(pyproject).items())
+        else:
+            name, sep, values = mode.partition("=")
+            if not sep:
+                raise ValueError(
+                    f"invalid --deps={mode}; expected 'declared' or a list like "
+                    "'django=4.2,5.2'"
+                )
+            items = [(name, values.split(","))]
+        for name, values in items:
+            key = _dep_name(name)
+            if key in packages:
+                raise ValueError(f"--deps lists {key} more than once")
+            packages[key] = _dep_values(key, values)
+    return [
+        tuple(zip(packages, combo)) for combo in itertools.product(*packages.values())
+    ]
+
+
+def dep_requirement(name: str, value: str) -> str:
+    """The requirement installed for one pinned version, e.g. 'django==4.2.*'."""
+    if _BARE_VERSION_RE.fullmatch(value):
+        return f"{name}=={value}.*"
+    return f"{name}{value}"
+
+
+def _declared_deps(pyproject: dict[str, Any]) -> dict[str, list[str]]:
+    try:
+        declared = pyproject["tool"]["pytest-uv"]["deps"]
+    except (KeyError, TypeError) as exc:
+        raise ValueError(
+            "--deps=declared requires [tool.pytest-uv.deps] in pyproject.toml"
+        ) from exc
+    if not isinstance(declared, dict) or not all(
+        isinstance(v, list) and all(isinstance(s, str) for s in v)
+        for v in declared.values()
+    ):
+        raise ValueError(
+            "[tool.pytest-uv.deps] must map package names to lists of versions, "
+            'e.g. django = ["4.2", "5.2"]'
+        )
+    return declared
+
+
+def _dep_name(name: str) -> str:
+    name = name.strip()
+    if not _EXTRA_RE.fullmatch(name):
+        raise ValueError(f"invalid package name {name!r} in --deps")
+    return canonicalize_name(name)
+
+
+def _dep_values(name: str, raw: list[str]) -> list[str]:
+    values: list[str] = []
+    for value in raw:
+        value = value.strip()
+        if not value:
+            continue
+        try:
+            requirement = Requirement(dep_requirement(name, value))
+        except InvalidRequirement as exc:
+            raise ValueError(f"invalid version {value!r} for {name} in --deps") from exc
+        if requirement.extras or requirement.url or requirement.marker:
+            raise ValueError(f"invalid version {value!r} for {name} in --deps")
+        if value not in values:
+            values.append(value)
+    if not values:
+        raise ValueError(f"no versions for {name} in --deps")
+    return values

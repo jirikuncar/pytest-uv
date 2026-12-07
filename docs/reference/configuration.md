@@ -1,5 +1,5 @@
 ---
-description: "Reference for every [tool.pytest-uv] setting in pyproject.toml: versions, extras, venv-dir, sync-args and install-args."
+description: "Reference for every [tool.pytest-uv] setting in pyproject.toml: versions, extras, deps, venv-dir, sync-args and install-args."
 ---
 
 # Configuration
@@ -11,6 +11,7 @@ key is optional; a value of the wrong type stops pytest with a usage error.
 [tool.pytest-uv]
 versions = ["3.11", "3.12", "3.13", "3.14"]
 extras = [[], ["postgres"]]
+deps = { django = ["4.2", "5.2"] }
 venv-dir = ".pytest-uv"
 sync-args = ["--no-default-groups", "--group", "test"]
 install-args = ["-e", ".", "--group", "test"]
@@ -20,6 +21,7 @@ install-args = ["-e", ".", "--group", "test"]
 | ------------------------------- | --------------- | ------------------------- | ---------------------------- |
 | [`versions`](#versions)         | list of strings | none                      | `--python-versions declared` |
 | [`extras`](#extras)             | list of lists   | none                      | `--extras declared`          |
+| [`deps`](#deps)                 | table of lists  | none                      | `--deps declared`            |
 | [`venv-dir`](#venv-dir)         | string          | `".pytest-uv"`            | all modes                    |
 | [`sync-args`](#sync-args)       | list of strings | `[]`                      | projects with `uv.lock`      |
 | [`install-args`](#install-args) | list of strings | `["-e", "."]` plus groups | projects without `uv.lock`   |
@@ -45,6 +47,17 @@ without extras. See [Extras](../guide/extras.md).
 ```toml
 [tool.pytest-uv]
 extras = [[], ["postgres"], ["postgres", "redis"]]
+```
+
+## `deps`
+
+The dependency versions that `--deps declared` tests each version with; every package
+multiplies the matrix. Values follow `--deps`: `"4.2"` means `==4.2.*`, anything else is
+a specifier. See [Dependency versions](../guide/dependencies.md).
+
+```toml
+[tool.pytest-uv]
+deps = { django = ["4.2", "5.2"], pydantic = ["2.5", ">=2.11"] }
 ```
 
 ## `venv-dir`

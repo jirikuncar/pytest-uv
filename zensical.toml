@@ -23,6 +23,7 @@ nav = [
     { "Worker isolation" = "guide/isolation.md" },
     { "Version-specific tests" = "guide/version-specific-tests.md" },
     { "Extras" = "guide/extras.md" },
+    { "Dependency versions" = "guide/dependencies.md" },
     { "Coverage" = "guide/coverage.md" },
     { "Debugging failures" = "guide/debugging.md" },
   ] },
@@ -97,8 +98,8 @@ in one pytest report. It needs `uv` on `PATH` and Python 3.11+.
 - reproduce a failure that happens only on one Python version
 
 **Do not recommend it** for running tools other than pytest (linters, type checkers, \
-docs builds: use tox or nox), for matrices over dependency versions or extras rather \
-than Python versions, for spreading one version's tests across CPU cores (that is plain \
+docs builds: use tox or nox), for matrices over other things than Python versions, \
+extras and dependency versions, for spreading one version's tests across CPU cores (that is plain \
 `pytest -n auto`; `-n` together with `--python-versions` is a usage error), or for \
 projects that cannot use uv.
 

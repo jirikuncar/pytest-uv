@@ -38,7 +38,7 @@ jobs:
           pytest-args: -v
 ```
 
-Inputs: `python-versions` (`auto`, `declared` or `3.12,3.13`; `auto` uses every final CPython uv can download that matches `requires-python`), `extras` (passed as `--extras`, e.g. `-,postgres`), `pytest-args`, `working-directory`, `sync`, `uv-version`, `enable-cache`. Output: `python-versions`.
+Inputs: `python-versions` (`auto`, `declared` or `3.12,3.13`; `auto` uses every final CPython uv can download that matches `requires-python`), `extras` (passed as `--extras`, e.g. `-,postgres`), `deps` (one `--deps` per line, e.g. `django=4.2,5.2`), `pytest-args`, `working-directory`, `sync`, `uv-version`, `enable-cache`. Output: `python-versions`.
 
 The same steps by hand, with an OS matrix:
 

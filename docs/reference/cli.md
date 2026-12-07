@@ -1,5 +1,5 @@
 ---
-description: "Reference for the pytest-uv command-line options --python-versions and --extras: their values, how they set up pytest-xdist, and the options they cannot be combined with."
+description: "Reference for the pytest-uv command-line options --python-versions, --extras and --deps: their values, how they set up pytest-xdist, and the options they cannot be combined with."
 ---
 
 # Command line
@@ -40,6 +40,24 @@ Runs every version once per set of the project's extras, each in its own environ
 Without the option, each version is tested once without extras. See
 [Extras](../guide/extras.md).
 
+## `--deps`
+
+```text
+--deps=PACKAGE=VERSIONS
+```
+
+Runs every version once per version of a dependency, each in its own environment
+(`<venv-dir>/py3.13~django-4.2`) and worker. Requires `--python-versions`.
+
+| Value             | Meaning                                                                            |
+| ----------------- | ---------------------------------------------------------------------------------- |
+| `django=4.2,5.2`  | A bare version means `==4.2.*`; anything else, such as `>=5,<6`, is a specifier.   |
+| repeated `--deps` | Packages multiply: `--deps django=4.2,5.2 --deps pydantic=2.5,2.11` is four cells. |
+| `declared`        | The versions in [`[tool.pytest-uv.deps]`](configuration.md#deps).                  |
+
+Without the option, dependencies resolve as the project says. See
+[Dependency versions](../guide/dependencies.md).
+
 ## What it sets for pytest-xdist
 
 With `--python-versions`, pytest-uv configures xdist itself:
@@ -72,6 +90,8 @@ with messages starting `pytest-uv:`:
 - no Python version matches (`auto` with no suitable interpreter);
 - `declared` without `[tool.pytest-uv] versions`, or `auto` without `requires-python`;
 - a version that is not a valid version request;
+- `--deps` without `--python-versions`, a malformed value, a package listed twice, or
+  versions that conflict with the project's requirements;
 - `--extras` without `--python-versions`, an extra that `[project.optional-dependencies]`
   does not define, or `--extras` with custom `install-args` and no `uv.lock`;
 - an invalid `[tool.pytest-uv]` value (for example `sync-args` that is not a list of strings);

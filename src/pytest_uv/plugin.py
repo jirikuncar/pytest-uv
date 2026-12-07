@@ -14,13 +14,14 @@ from typing import Any
 import pytest
 
 from .envs import Env, Log, Settings, env_label, prepare_envs, python_bin_path
-from .resolver import ExtrasSet, resolve_extras, resolve_versions
+from .resolver import DepsSet, ExtrasSet, resolve_deps, resolve_extras, resolve_versions
 
 
 @dataclass
 class _State:
     versions: list[str]
     extras: list[ExtrasSet] = field(default_factory=lambda: [()])
+    deps: list[DepsSet] = field(default_factory=lambda: [()])
     envs: dict[str, Env] = field(default_factory=dict)
     sys_path_head: list[str] = field(default_factory=list)
     xdist_sys_path: list[str] | None = None
@@ -57,6 +58,19 @@ def pytest_addoption(parser: pytest.Parser) -> None:
             "and '-' is the set without extras."
         ),
     )
+    group.addoption(
+        "--deps",
+        dest="python_deps",
+        action="append",
+        default=None,
+        metavar="PACKAGE=VERSIONS",
+        help=(
+            "With --python-versions, run every version once per version of a "
+            "dependency, e.g. --deps django=4.2,5.2 ('4.2' means 4.2.*, "
+            "anything else is a specifier such as '>=5,<6'). Repeat for more "
+            "packages to multiply them, or pass 'declared' ([tool.pytest-uv.deps])."
+        ),
+    )
 
 
 @pytest.hookimpl(hookwrapper=True)
@@ -86,9 +100,13 @@ def pytest_configure(config: pytest.Config) -> None:
         return
     mode = config.getoption("python_versions", default=None)
     extras_mode = config.getoption("python_extras", default=None)
+    deps_modes = config.getoption("python_deps", default=None)
     if mode is None:
-        if extras_mode is not None:
-            raise pytest.UsageError("pytest-uv: --extras requires --python-versions")
+        for option, value in (("--extras", extras_mode), ("--deps", deps_modes)):
+            if value is not None:
+                raise pytest.UsageError(
+                    f"pytest-uv: {option} requires --python-versions"
+                )
         return
 
     root = config.rootpath
@@ -99,6 +117,7 @@ def pytest_configure(config: pytest.Config) -> None:
     try:
         versions = resolve_versions(mode, pyproject, uv)
         extras = resolve_extras(extras_mode, pyproject)
+        deps = resolve_deps(deps_modes, pyproject)
     except ValueError as exc:
         raise pytest.UsageError(f"pytest-uv: {exc}") from exc
     if not versions:
@@ -106,13 +125,15 @@ def pytest_configure(config: pytest.Config) -> None:
             f"pytest-uv: no Python versions matched --python-versions={mode}"
         )
 
-    state = _State(versions=versions, extras=extras)
+    state = _State(versions=versions, extras=extras, deps=deps)
     config.stash[_STATE] = state
     if config.option.collectonly:
         return
 
     xdist_sys_path = _xdist_sys_path()
-    envs = prepare_envs(versions, settings, extras=extras, uv=uv, log=_make_log(config))
+    envs = prepare_envs(
+        versions, settings, extras=extras, deps=deps, uv=uv, log=_make_log(config)
+    )
     state.envs = {str(env.python): env for env in envs}
     state.xdist_sys_path = xdist_sys_path
     state.original_sys_path = list(xdist_sys_path)
@@ -212,6 +233,7 @@ def pytest_configure_node(node: Any) -> None:
         return
     node.workerinput["python_version"] = env.version
     node.workerinput["python_extras"] = list(env.extras)
+    node.workerinput["python_deps"] = dict(env.deps)
     state.xdist_sys_path[:] = [*state.sys_path_head, *env.sys_path]
 
 
@@ -228,7 +250,12 @@ def pytest_report_header(config: pytest.Config) -> str | None:
     if state.envs:
         listed = [f"{e.label} ({e.full_version})" for e in state.envs.values()]
     else:
-        listed = [env_label(v, e) for v in state.versions for e in state.extras]
+        listed = [
+            env_label(v, e, d)
+            for v in state.versions
+            for e in state.extras
+            for d in state.deps
+        ]
     return "pytest-uv: " + ", ".join(listed)
 
 
@@ -248,6 +275,18 @@ def python_extras(request: pytest.FixtureRequest) -> tuple[str, ...] | None:
     ``None`` when not running under ``--python-versions``.
     """
     return _worker_python_extras(request.config)
+
+
+@pytest.fixture(scope="session")
+def python_deps(request: pytest.FixtureRequest) -> dict[str, str] | None:
+    """The dependency versions this worker was pinned to (e.g. ``{"django": "4.2"}``).
+
+    Empty without ``--deps``; ``None`` when not running under ``--python-versions``.
+    """
+    workerinput = getattr(request.config, "workerinput", None)
+    if workerinput is None or "python_version" not in workerinput:
+        return None
+    return dict(workerinput.get("python_deps", {}))
 
 
 def _worker_python_extras(config: Any) -> tuple[str, ...] | None:

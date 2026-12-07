@@ -8,7 +8,13 @@ from unittest.mock import patch
 import pytest
 from packaging.version import Version
 
-from pytest_uv.resolver import parse_uv_python_list, resolve_extras, resolve_versions
+from pytest_uv.resolver import (
+    dep_requirement,
+    parse_uv_python_list,
+    resolve_deps,
+    resolve_extras,
+    resolve_versions,
+)
 
 
 class TestExplicitMode:
@@ -170,3 +176,59 @@ class TestResolveExtras:
     )
     def test_unchecked_without_static_extras(self, pyproject):
         assert resolve_extras("anything", pyproject) == [("anything",)]
+
+
+class TestResolveDeps:
+    def test_none_is_single_empty_set(self):
+        assert resolve_deps(None, {}) == [()]
+
+    def test_product_of_packages(self):
+        assert resolve_deps(["django=4.2,5.2", "Pydantic=2.5"], {}) == [
+            (("django", "4.2"), ("pydantic", "2.5")),
+            (("django", "5.2"), ("pydantic", "2.5")),
+        ]
+
+    def test_specifiers_and_duplicates(self):
+        assert resolve_deps(["django=4.2, 4.2,5"], {}) == [
+            (("django", "4.2"),),
+            (("django", "5"),),
+        ]
+
+    def test_declared(self):
+        pyproject = {"tool": {"pytest-uv": {"deps": {"django": ["4.2", "5.2"]}}}}
+        assert resolve_deps(["declared"], pyproject) == [
+            (("django", "4.2"),),
+            (("django", "5.2"),),
+        ]
+
+    @pytest.mark.parametrize(
+        ("modes", "pyproject", "message"),
+        [
+            (["django"], {}, "expected 'declared' or a list"),
+            (["declared"], {}, "requires \\[tool.pytest-uv.deps\\]"),
+            (
+                ["declared"],
+                {"tool": {"pytest-uv": {"deps": {"django": "4.2"}}}},
+                "must map package names",
+            ),
+            (["django=4.2", "Django=5"], {}, "django more than once"),
+            (["django="], {}, "no versions for django"),
+            (["dja ngo=4"], {}, "invalid package name"),
+            (["django=not a version"], {}, "invalid version"),
+            (["django=[x]"], {}, "invalid version"),
+        ],
+    )
+    def test_errors(self, modes, pyproject, message):
+        with pytest.raises(ValueError, match=message):
+            resolve_deps(modes, pyproject)
+
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            ("4.2", "django==4.2.*"),
+            ("4.2.1", "django==4.2.1.*"),
+            (">=5,<6", "django>=5,<6"),
+        ],
+    )
+    def test_requirement(self, value, expected):
+        assert dep_requirement("django", value) == expected

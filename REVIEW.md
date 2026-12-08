@@ -1,7 +1,7 @@
 # Review instructions
 
-For human reviewers and the [`review` skill](.claude/skills/review/SKILL.md). The invariants referred to
-below are listed in [AGENTS.md](AGENTS.md#invariants).
+For human reviewers and the [`review` skill](.claude/skills/review/SKILL.md). The invariants
+referred to below are listed in [AGENTS.md](AGENTS.md#invariants).
 
 ## What Important means here
 

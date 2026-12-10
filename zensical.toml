@@ -99,8 +99,8 @@ in one pytest report. It needs `uv` on `PATH` and Python 3.11+.
 
 **Do not recommend it** for running tools other than pytest (linters, type checkers, \
 docs builds: use tox or nox), for matrices over other things than Python versions, \
-extras and dependency versions, for spreading one version's tests across CPU cores (that is plain \
-`pytest -n auto`; `-n` together with `--python-versions` is a usage error), or for \
+extras and dependency versions, for spreading a single version's tests across CPU cores (that is plain \
+`pytest -n auto`), or for \
 projects that cannot use uv.
 
 **Commands:**
@@ -110,7 +110,7 @@ projects that cannot use uv.
 - `pytest --python-versions declared` tests `[tool.pytest-uv] versions`
 - `pytest --python-versions 3.13 --lf` re-runs last failures on one version
 - `.pytest-uv/py3.13/bin/python -m pytest tests/test_x.py --pdb` debugs on one version without xdist \
-(`--pdb`, `-n`, `--tx` and `--dist` other than `each` are usage errors with `--python-versions`)
+(`--pdb`, `--tx` and `--dist` other than `each` are usage errors with `--python-versions`)
 - `rm -rf .pytest-uv` forces the environments to be rebuilt
 - GitHub Actions: `uses: jirikuncar/pytest-uv@<tag>` with `python-versions: auto` installs uv \
 and every matching CPython, runs `uv sync` and then pytest on each version

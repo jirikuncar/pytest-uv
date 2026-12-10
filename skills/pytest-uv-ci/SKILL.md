@@ -82,7 +82,7 @@ jobs:
   sync uses `--frozen`, so check the lock here.
 - Use `--python-versions declared` to keep the list in `[tool.pytest-uv] versions`
   instead of the workflow.
-- Don't add `-n`: pytest-uv already runs one worker per version and rejects `-n`.
+- `-n N` in `pytest-args` splits N workers between the versions (`-n 16`, four versions: four workers each); without it each version has one worker.
 
 ## Caching `.pytest-uv/`
 
@@ -120,6 +120,6 @@ fails the job instead of stalling it.
 | `pytest-uv: command failed with exit code N: uv ...` and uv's output | dependency resolution or build failed for that version; reproduce with the command it prints, add `-v` to stream uv output |
 | `pytest-uv: no Python versions matched --python-versions=auto`       | no installed interpreter matches `requires-python`; add a `uv python install` step or list versions explicitly             |
 | `pytest-uv: uv executable not found on PATH`                         | install uv first (`astral-sh/setup-uv`), or set `UV` to its path                                                           |
-| `-n`/`--dist` usage error                                            | remove `-n` or `--dist` from the command, or pass `-n 0` to cancel one from `addopts`                                      |
+| `--dist` usage error                                                 | remove `--dist` from the command; pytest-uv always uses `each`                                                             |
 | tests pass locally, fail only in CI on one version                   | see `pytest-uv-debug`                                                                                                      |
 | job hangs at start-up                                                | an interpreter download is stuck; set `timeout-minutes` and pre-install interpreters in their own step                     |

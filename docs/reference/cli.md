@@ -62,24 +62,27 @@ Without the option, dependencies resolve as the project says. See
 
 With `--python-versions`, pytest-uv configures xdist itself:
 
-| xdist option           | Value                                                                 |
-| ---------------------- | --------------------------------------------------------------------- |
-| `--tx`                 | One `popen//python=<venv-dir>/py<version>/bin/python` per environment |
-| `--dist`               | `each`: every test runs on every worker, so once per environment      |
-| `--max-worker-restart` | Four per environment, unless set                                      |
+| xdist option           | Value                                                            |
+| ---------------------- | ---------------------------------------------------------------- |
+| `--tx`                 | One `popen//python=<venv-dir>/py<version>/bin/python` per worker |
+| `--dist`               | `each`: every worker runs the tests it was given                 |
+| `--max-worker-restart` | Four per worker, unless set                                      |
+
+With `-n N`, each environment gets N divided by the number of environments workers
+(at least one), and each runs every n-th test, so every test still runs once per
+environment. See [Using more cores](../guide/versions.md#using-more-cores).
 
 ## Options it cannot be combined with
 
 Each of these, together with `--python-versions`, stops pytest with a usage error
 (exit code 4) that says why:
 
-| Option                     | Why                                                                                                                                                                                    |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-n`, `--numprocesses`     | Each version gets exactly one worker. To spread one version's tests over CPUs, run `pytest -n auto` without `--python-versions`. `-n 0` is accepted, to cancel an `-n` from `addopts`. |
-| `--dist` other than `each` | `load`, `loadscope` and the other modes split tests between workers, so each test would run on one version only.                                                                       |
-| `--tx`                     | pytest-uv creates one worker per version itself.                                                                                                                                       |
-| `--pdb`                    | Debuggers need a terminal, which xdist workers don't have; see [Debugging failures](../guide/debugging.md#step-through-with-pdb-or-breakpoint).                                        |
-| `-p no:xdist`              | The workers are xdist workers.                                                                                                                                                         |
+| Option                     | Why                                                                                                                                             |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--dist` other than `each` | `load`, `loadscope` and the other modes split tests between workers, so each test would run on one version only.                                |
+| `--tx`                     | pytest-uv creates the workers itself.                                                                                                           |
+| `--pdb`                    | Debuggers need a terminal, which xdist workers don't have; see [Debugging failures](../guide/debugging.md#step-through-with-pdb-or-breakpoint). |
+| `-p no:xdist`              | The workers are xdist workers.                                                                                                                  |
 
 ## Exit codes
 

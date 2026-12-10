@@ -62,9 +62,11 @@ environment, usually without a clear error.
 1. **Worker guard.** The plugin is installed in every worker venv, so its hooks run on
    workers too. `if hasattr(config, "workerinput"): return` comes first in
    `pytest_configure`; without it each worker tries to build venvs.
-1. **One worker per version, `--dist each`.** `--python-versions` with `-n`/`--numprocesses`
-   (other than `-n 0`), `--tx`, `--pdb` or a `--dist` other than `each` is a
-   `pytest.UsageError`, not a silent rewrite.
+1. **`--dist each`, one worker per environment unless `-n`.** `--python-versions` with
+   `--tx`, `--pdb` or a `--dist` other than `each` is a `pytest.UsageError`, not a
+   silent rewrite. `-n N` adds workers per environment that each run a disjoint share
+   of the tests (shard from the spec, `items[i::k]`), so a test runs once per
+   environment.
 1. **Workers import from their own venv.** xdist sends the controller's `sys.path` to
    every `popen` worker (`xdist/remote.py`: `sys.path = change_sys_path`). In
    `pytest_configure_node`, pytest-uv rewrites that list (`xdist.workermanage._sys_path`)

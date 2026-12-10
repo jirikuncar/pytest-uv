@@ -214,6 +214,15 @@ def test_extras_matrix(sample_project, locked):
     assert (sample_project / ".pytest-uv" / f"py{version}+cli").is_dir()
 
 
+def test_extra_workers_split_each_version(sample_project):
+    result = run_pytest(
+        sample_project, f"--python-versions={','.join(VERSIONS)}", "-n", "4"
+    )
+    assert_ok(result)
+    assert passed(result) == SAMPLE_TESTS * len(VERSIONS)
+    assert "(2 workers each)" in result.stdout
+
+
 @pytest.mark.parametrize("locked", [False, True], ids=["pip", "sync"])
 def test_deps_matrix(sample_project, locked):
     (sample_project / "tests" / "test_deps.py").write_text(

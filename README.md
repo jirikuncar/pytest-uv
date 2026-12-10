@@ -61,8 +61,9 @@ sync-args = ["--no-default-groups", "--group", "test"]   # with uv.lock
 install-args = ["-e", ".", "--group", "test"]            # without uv.lock
 ```
 
-`-n` and `--pdb` cannot be combined with `--python-versions`: each version gets exactly
-one worker, and workers have no terminal. To debug interactively, run the version's
+Each version gets one worker; `-n 16` divides 16 workers between the versions, each
+running a share of the tests. `--pdb` cannot be combined with `--python-versions`
+because workers have no terminal. To debug interactively, run the version's
 interpreter directly:
 `.pytest-uv/py3.13/bin/python -m pytest tests/test_foo.py::test_bar --pdb`.
 

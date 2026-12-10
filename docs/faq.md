@@ -41,9 +41,10 @@ code changes need no rebuild. See [Environments](guide/environments.md).
 
 ## Can I use `-n auto` to make it faster?
 
-Not together with `--python-versions`: each version runs in exactly one worker, and
-`-n` is a usage error. The versions already run in parallel with each other. For a
-large suite on one version, run `pytest -n auto` without `--python-versions`.
+Yes. Without `-n`, each version runs in one worker and the versions run in parallel.
+With `-n`, the workers are divided between the versions and each runs a share of the
+tests: `-n 16` with four versions is four workers per version. See
+[Using more cores](guide/versions.md#using-more-cores).
 
 ## How do I debug a failure that happens on one version only?
 

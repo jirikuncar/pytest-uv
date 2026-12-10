@@ -13,8 +13,12 @@ the two interact; don't rely on memory.
 - Hook order: xdist's `pytest_cmdline_main` runs before any `pytest_configure`, and its
   `pytest_configure` is `trylast`. Ours is `tryfirst` and sets `config.option.tx` and
   `config.option.dist = "each"` before xdist reads them.
-- With `--python-versions`, `-n`/`--numprocesses` (except `-n 0`), `--tx`, `--pdb`, a
-  `--dist` other than `each`, and a disabled xdist raise `pytest.UsageError`. The
+- With `--python-versions`, `--tx`, `--pdb`, a `--dist` other than `each`, and a
+  disabled xdist raise `pytest.UsageError`. `-n N` means N // environments workers per
+  environment: a wrapper on `pytest_cmdline_main` sets `dist=each` before xdist turns
+  `-n` into `load`, each worker's spec carries `//shard=<i>` (it survives xdist's
+  replacement of a crashed worker, a gateway id does not), and the workers' trailing
+  `pytest_collection_modifyitems` keeps every n-th item. The
   message starts with `pytest-uv:`, names the option and says what to do instead.
 - `--collect-only` resolves versions but builds no venvs.
 - The first statement of `pytest_configure` is the worker guard

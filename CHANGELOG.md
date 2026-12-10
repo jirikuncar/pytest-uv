@@ -18,6 +18,11 @@ All notable changes to pytest-uv. The format follows
   Action has a `deps` input. See
   [Dependency versions](https://jirikuncar.github.io/pytest-uv/guide/dependencies/).
 
+- `-n N` with `--python-versions` divides N workers between the environments, each
+  running a share of the tests (`-n 16` with four versions is four workers per
+  version). Before, `-n` was a usage error. See
+  [Using more cores](https://jirikuncar.github.io/pytest-uv/guide/versions/#using-more-cores).
+
 ### Fixed
 
 - `--cov` (pytest-cov) with `--python-versions` crashed with `'Central' object has no attribute 'configure_node'`. Coverage from every version now combines into one

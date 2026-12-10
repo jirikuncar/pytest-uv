@@ -38,6 +38,7 @@ class _State:
 
 
 _STATE = pytest.StashKey[_State]()
+_USER_TX = pytest.StashKey[bool]()
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -103,8 +104,12 @@ def pytest_cmdline_main(config: pytest.Config) -> Any:
     """Keep ``-n`` from turning ``--dist`` into ``load`` before we see it.
 
     xdist's own ``pytest_cmdline_main`` does that for any ``-n``; here ``-n``
-    sets the number of workers per environment instead.
+    sets the number of workers per environment instead. ``--tx`` is noted
+    first, since xdist overwrites it for ``-n``.
     """
+    if hasattr(config, "workerinput"):
+        return (yield)
+    config.stash[_USER_TX] = bool(config.getoption("tx", None))
     if (
         config.getoption("python_versions", None) is not None
         and config.getoption("dist", "no") == "no"
@@ -208,7 +213,7 @@ def _check_options(config: pytest.Config, settings: Settings) -> None:
             f"pytest-uv: --dist {dist} cannot be combined with "
             "--python-versions, which always uses --dist each."
         )
-    if config.getoption("tx", None) and not config.getoption("numprocesses", None):
+    if config.stash.get(_USER_TX, False):
         raise pytest.UsageError(
             "pytest-uv: --tx cannot be combined with --python-versions, "
             "which creates one worker per version itself."
@@ -315,14 +320,19 @@ def pytest_report_header(config: pytest.Config) -> str | None:
 def pytest_collection_modifyitems(
     config: pytest.Config, items: list[pytest.Item]
 ) -> None:
-    """On a worker that shares its environment, keep every n-th test."""
+    """On a worker that shares its environment, keep every n-th test by node id.
+
+    Ranking by node id, not collection order, keeps the shards disjoint when
+    workers collect the same tests in a different order (hash seeds, sets).
+    """
     shard = getattr(config, "workerinput", {}).get("python_shard")
     if shard is None:
         return
     index, count = shard
-    kept = items[index::count]
-    deselected = [item for i, item in enumerate(items) if i % count != index]
-    items[:] = kept
+    by_id = sorted(range(len(items)), key=lambda i: items[i].nodeid)
+    mine = {i for rank, i in enumerate(by_id) if rank % count == index}
+    deselected = [item for i, item in enumerate(items) if i not in mine]
+    items[:] = [item for i, item in enumerate(items) if i in mine]
     config.hook.pytest_deselected(items=deselected)
 
 

@@ -100,8 +100,10 @@ uv run pytest --python-versions auto -n auto                 # one share per CPU
 ```
 
 `-n` is rounded down to a multiple of the number of environments, and every environment
-keeps at least one worker. Tests are dealt out in collection order, one at a time to
-each worker, so keep tests independent of each other and of their order. `--maxprocesses`
+keeps at least one worker. Tests are dealt out by node id, so every worker of an
+environment must collect the same test ids (parametrize with ordered values, not
+sets), and tests should be independent of each other. Extra workers beyond the number
+of tests start and run nothing. `--maxprocesses`
 caps `-n` as usual. Needs pytest-uv in every environment, so a Python outside the
 plugin's `Requires-Python` is a usage error with `-n`.
 

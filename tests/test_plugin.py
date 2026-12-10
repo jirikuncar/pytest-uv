@@ -76,6 +76,8 @@ class TestOptionValidation:
             (["--dist", "load"], "--dist load cannot be combined"),
             (["--dist", "loadscope"], "--dist loadscope cannot be combined"),
             (["--tx", "popen"], "--tx cannot be combined"),
+            (["-n", "2", "--tx", "popen"], "--tx cannot be combined"),
+            (["-n", "0", "--tx", "popen"], "--tx cannot be combined"),
             (["--pdb"], "--pdb does not work"),
             (["-p", "no:xdist"], "requires pytest-xdist"),
         ],
@@ -289,7 +291,7 @@ class TestWorkersPerEnv:
 class TestShardCollection:
     @staticmethod
     def _run(shard, count=3, total=8):
-        items = list(range(total))
+        items = [SimpleNamespace(nodeid=f"t{i:02}") for i in range(total)]
         deselected = []
         config = SimpleNamespace(
             workerinput={"python_shard": [shard, count]},
@@ -301,12 +303,27 @@ class TestShardCollection:
         return items, deselected
 
     def test_shards_partition_the_items(self):
-        parts = [self._run(shard)[0] for shard in range(3)]
-        assert parts == [[0, 3, 6], [1, 4, 7], [2, 5]]
+        parts = [[i.nodeid for i in self._run(shard)[0]] for shard in range(3)]
+        assert parts == [["t00", "t03", "t06"], ["t01", "t04", "t07"], ["t02", "t05"]]
+
+    def test_order_of_collection_does_not_matter(self):
+        def run(shard, order):
+            items = [SimpleNamespace(nodeid=f"t{i}") for i in order]
+            config = SimpleNamespace(
+                workerinput={"python_shard": [shard, 3]},
+                hook=SimpleNamespace(pytest_deselected=lambda items: None),
+            )
+            plugin.pytest_collection_modifyitems(config, items)
+            return {item.nodeid for item in items}
+
+        for shard in range(3):
+            assert run(shard, range(8)) == run(shard, reversed(range(8)))
 
     def test_rest_is_reported_deselected(self):
         items, deselected = self._run(1)
-        assert sorted(items + deselected) == list(range(8))
+        assert sorted(i.nodeid for i in items + deselected) == [
+            f"t{i:02}" for i in range(8)
+        ]
 
     def test_untouched_without_shard(self):
         items = [1, 2]
@@ -315,6 +332,14 @@ class TestShardCollection:
         assert items == [1, 2]
         plugin.pytest_collection_modifyitems(SimpleNamespace(), items)
         assert items == [1, 2]
+
+
+class TestCmdlineMainWrapper:
+    def test_worker_is_left_alone(self):
+        config = SimpleNamespace(workerinput={}, option=SimpleNamespace(dist="no"))
+        gen = plugin.pytest_cmdline_main(config)
+        next(gen)
+        assert config.option.dist == "no"
 
 
 class TestConfigureNode:

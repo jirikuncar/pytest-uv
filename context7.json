@@ -18,7 +18,7 @@
   "rules": [
     "Requires uv on PATH and Python 3.11 or later; install with uv add --dev pytest-uv.",
     "Run pytest --python-versions 3.12,3.13 (explicit), auto (installed CPython matching requires-python) or declared ([tool.pytest-uv] versions).",
-    "Every test runs once per version, one pytest-xdist worker each; do not combine --python-versions with -n or a --dist other than each.",
+    "Every test runs once per version, one pytest-xdist worker each; -n N divides N workers between the versions, each running a share of the tests. Do not combine --python-versions with --tx or a --dist other than each.",
     "Configure in [tool.pytest-uv] of pyproject.toml: versions, venv-dir (default .pytest-uv), sync-args (with uv.lock), install-args (without).",
     "With uv.lock, each version's venv is built with uv sync --frozen, so run uv lock after changing dependencies.",
     "For --pdb on one version, run .pytest-uv/py3.13/bin/python -m pytest -p no:uv --override-ini=addopts= --pdb.",

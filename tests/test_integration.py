@@ -120,7 +120,9 @@ def test_workers_use_own_sys_path(sample_project):
         assert not any(p.startswith(sys.prefix) for p in sys_path)
 
 
-@pytest.mark.parametrize("args", [["-n", "2"], ["--dist", "load"]])
+@pytest.mark.parametrize(
+    "args", [["--dist", "load"], ["--tx", "popen"], ["-n", "2", "--tx", "popen"]]
+)
 def test_rejects_conflicting_distribution(sample_project, args):
     result = run_pytest(sample_project, f"--python-versions={VERSIONS[0]}", *args)
     assert result.returncode == pytest.ExitCode.USAGE_ERROR

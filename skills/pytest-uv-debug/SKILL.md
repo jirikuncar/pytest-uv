@@ -105,11 +105,11 @@ uv venv --clear --python 3.13 .pytest-uv/py3.13
 uv pip install --python .pytest-uv/py3.13/bin/python -e .
 ```
 
-| Error                                                      | Fix                                                                                                      |
-| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `No interpreter found for Python 3.x`                      | `uv python install 3.x`, or allow downloads (`UV_PYTHON_DOWNLOADS` not `never`)                          |
-| resolution fails for one version                           | a dependency doesn't support it; adjust `requires-python` or the dependency's markers                    |
-| `-n` or `--dist` usage error                               | remove them (or pass `-n 0` against `addopts`); pytest-uv runs one worker per version with `--dist each` |
-| `uv executable not found on PATH`                          | install uv, or set `UV` to its path                                                                      |
-| `requires pytest-xdist`                                    | xdist is disabled (`-p no:xdist`) or not installed                                                       |
-| tests collected on the controller but `0 items` on workers | test files outside the rootdir, or a `conftest.py` that filters them                                     |
+| Error                                                      | Fix                                                                                     |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `No interpreter found for Python 3.x`                      | `uv python install 3.x`, or allow downloads (`UV_PYTHON_DOWNLOADS` not `never`)         |
+| resolution fails for one version                           | a dependency doesn't support it; adjust `requires-python` or the dependency's markers   |
+| `--dist` usage error                                       | remove it; pytest-uv always uses `--dist each` (`-n N` splits workers between versions) |
+| `uv executable not found on PATH`                          | install uv, or set `UV` to its path                                                     |
+| `requires pytest-xdist`                                    | xdist is disabled (`-p no:xdist`) or not installed                                      |
+| tests collected on the controller but `0 items` on workers | test files outside the rootdir, or a `conftest.py` that filters them                    |

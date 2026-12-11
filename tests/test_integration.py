@@ -120,7 +120,9 @@ def test_workers_use_own_sys_path(sample_project):
         assert not any(p.startswith(sys.prefix) for p in sys_path)
 
 
-@pytest.mark.parametrize("args", [["-n", "2"], ["--dist", "load"]])
+@pytest.mark.parametrize(
+    "args", [["--dist", "load"], ["--tx", "popen"], ["-n", "2", "--tx", "popen"]]
+)
 def test_rejects_conflicting_distribution(sample_project, args):
     result = run_pytest(sample_project, f"--python-versions={VERSIONS[0]}", *args)
     assert result.returncode == pytest.ExitCode.USAGE_ERROR
@@ -212,6 +214,15 @@ def test_extras_matrix(sample_project, locked):
     assert passed(result) == 2
     assert re.search(rf"^pytest-uv: {version} .*, {version}\+cli ", result.stdout, re.M)
     assert (sample_project / ".pytest-uv" / f"py{version}+cli").is_dir()
+
+
+def test_extra_workers_split_each_version(sample_project):
+    result = run_pytest(
+        sample_project, f"--python-versions={','.join(VERSIONS)}", "-n", "4"
+    )
+    assert_ok(result)
+    assert passed(result) == SAMPLE_TESTS * len(VERSIONS)
+    assert "(2 workers each)" in result.stdout
 
 
 @pytest.mark.parametrize("locked", [False, True], ids=["pip", "sync"])

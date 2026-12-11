@@ -40,12 +40,13 @@ uv run pytest --python-versions 3.11,3.12,3.13
 | Version list               | One `--tx` per interpreter                                 | `3.11,3.12`, `declared` or `auto`                                                    |
 | Worker imports             | The controller's `sys.path` is sent to each `popen` worker | Each worker uses its own environment's `sys.path` ([details](../guide/isolation.md)) |
 | Worker's version in tests  | `sys.version_info`                                         | `sys.version_info` and the `python_version` fixture                                  |
-| `-n` with several versions | Not applicable                                             | A usage error: one worker per version                                                |
+| `-n` with several versions | Not applicable                                             | Workers are divided between the versions, each running a share of the tests          |
 
 ## Which to choose
 
-**Choose xdist alone** to make one version's suite faster: `pytest -n auto`. pytest-uv
-does not do that, and refuses `-n` together with `--python-versions`. Also choose it
+**Choose xdist alone** to make one version's suite faster: `pytest -n auto`. With
+several versions pytest-uv splits `-n` between them, but for one version plain xdist
+is the simpler choice. Also choose it
 for remote hosts or custom execnet gateways.
 
 **Choose pytest-uv** to run on several versions: it builds and refreshes the

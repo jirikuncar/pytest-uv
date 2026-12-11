@@ -73,11 +73,11 @@ class TestOptionValidation:
     @pytest.mark.parametrize(
         ("args", "message"),
         [
-            (["-n", "2"], "-n/--numprocesses cannot be combined"),
-            (["-n", "auto"], "-n/--numprocesses cannot be combined"),
             (["--dist", "load"], "--dist load cannot be combined"),
             (["--dist", "loadscope"], "--dist loadscope cannot be combined"),
             (["--tx", "popen"], "--tx cannot be combined"),
+            (["-n", "2", "--tx", "popen"], "--tx cannot be combined"),
+            (["-n", "0", "--tx", "popen"], "--tx cannot be combined"),
             (["--pdb"], "--pdb does not work"),
             (["-p", "no:xdist"], "requires pytest-xdist"),
         ],
@@ -232,12 +232,114 @@ class TestConfigure:
         assert fake_envs == []
 
 
-def _node(config, python):
+def _node(config, python, shard="0"):
     return SimpleNamespace(
         config=config,
-        gateway=SimpleNamespace(spec=SimpleNamespace(python=python)),
+        gateway=SimpleNamespace(spec=SimpleNamespace(python=python, shard=shard)),
         workerinput={},
     )
+
+
+class TestWorkersPerEnv:
+    def test_one_per_env_by_default(self, project, fake_envs, restore_xdist_sys_path):
+        config = project.parseconfigure("--python-versions=3.11,3.12")
+        assert len(config.option.tx) == 2
+        assert all("//shard=" not in tx for tx in config.option.tx)
+
+    @pytest.mark.parametrize(
+        ("args", "per_env"),
+        [
+            (["-n", "1"], 1),
+            (["-n", "3"], 1),
+            (["-n", "4"], 2),
+            (["-n", "9"], 4),
+            (["-n", "8", "--maxprocesses", "4"], 2),
+            (["-n", "0"], 1),
+        ],
+    )
+    def test_n_is_split_over_envs(
+        self, project, fake_envs, restore_xdist_sys_path, args, per_env
+    ):
+        config = project.parseconfigure("--python-versions=3.11,3.12", *args)
+        assert config.option.dist == "each"
+        assert len(config.option.tx) == 2 * per_env
+        assert config.option.maxworkerrestart == str(4 * 2 * per_env)
+
+    def test_workers_get_shards(self, project, fake_envs, restore_xdist_sys_path):
+        config = project.parseconfigure("--python-versions=3.11,3.12", "-n", "4")
+        shards = [tx.rpartition("//shard=")[2] for tx in config.option.tx]
+        assert shards == ["0", "1", "0", "1"]
+        python = config.option.tx[3].split("//")[1].removeprefix("python=")
+        node = _node(config, python, "1")
+        plugin.pytest_configure_node(node)
+        assert node.workerinput["python_version"] == "3.12"
+        assert node.workerinput["python_shard"] == [1, 2]
+
+    def test_header_mentions_workers(self, project, fake_envs, restore_xdist_sys_path):
+        config = project.parseconfigure("--python-versions=3.12", "-n", "2")
+        assert plugin.pytest_report_header(config).endswith("(2 workers each)")
+
+    def test_env_outside_plugin_range_is_rejected(
+        self, project, fake_envs, restore_xdist_sys_path, monkeypatch
+    ):
+        monkeypatch.setattr(plugin, "self_requirement", lambda version: [])
+        result = project.runpytest("--python-versions=3.12", "-n", "2")
+        assert result.ret == pytest.ExitCode.USAGE_ERROR
+        result.stderr.fnmatch_lines(["*-n needs pytest-uv in every environment*"])
+
+
+class TestShardCollection:
+    @staticmethod
+    def _run(shard, count=3, total=8):
+        items = [SimpleNamespace(nodeid=f"t{i:02}") for i in range(total)]
+        deselected = []
+        config = SimpleNamespace(
+            workerinput={"python_shard": [shard, count]},
+            hook=SimpleNamespace(
+                pytest_deselected=lambda items: deselected.extend(items)
+            ),
+        )
+        plugin.pytest_collection_modifyitems(config, items)
+        return items, deselected
+
+    def test_shards_partition_the_items(self):
+        parts = [[i.nodeid for i in self._run(shard)[0]] for shard in range(3)]
+        assert parts == [["t00", "t03", "t06"], ["t01", "t04", "t07"], ["t02", "t05"]]
+
+    def test_order_of_collection_does_not_matter(self):
+        def run(shard, order):
+            items = [SimpleNamespace(nodeid=f"t{i}") for i in order]
+            config = SimpleNamespace(
+                workerinput={"python_shard": [shard, 3]},
+                hook=SimpleNamespace(pytest_deselected=lambda items: None),
+            )
+            plugin.pytest_collection_modifyitems(config, items)
+            return {item.nodeid for item in items}
+
+        for shard in range(3):
+            assert run(shard, range(8)) == run(shard, reversed(range(8)))
+
+    def test_rest_is_reported_deselected(self):
+        items, deselected = self._run(1)
+        assert sorted(i.nodeid for i in items + deselected) == [
+            f"t{i:02}" for i in range(8)
+        ]
+
+    def test_untouched_without_shard(self):
+        items = [1, 2]
+        config = SimpleNamespace(workerinput={})
+        plugin.pytest_collection_modifyitems(config, items)
+        assert items == [1, 2]
+        plugin.pytest_collection_modifyitems(SimpleNamespace(), items)
+        assert items == [1, 2]
+
+
+class TestCmdlineMainWrapper:
+    def test_worker_is_left_alone(self):
+        config = SimpleNamespace(workerinput={}, option=SimpleNamespace(dist="no"))
+        gen = plugin.pytest_cmdline_main(config)
+        next(gen)
+        assert config.option.dist == "no"
 
 
 class TestConfigureNode:

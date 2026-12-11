@@ -18,7 +18,8 @@ Reserve Important for findings that break behaviour users rely on:
   `pytest.UsageError` with uv's stderr.
 - A stale venv reused: something that changes the installed packages but is not in the
   fingerprint, or a stamp written before the install finished.
-- `-n`, `--numprocesses` or `--dist` accepted silently with `--python-versions`.
+- `--dist` other than `each` accepted silently with `--python-versions`, or `-n`
+  workers that run a test twice or not at all in one environment.
 - Paths resolved from the working directory instead of `config.rootpath`.
 - `pytest_configure` no longer `tryfirst`, or xdist internals used where an option
   would do.

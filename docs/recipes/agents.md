@@ -69,7 +69,7 @@ For an agent that reads a single instructions file, add a few lines to it:
   (`[tool.pytest-uv] versions`); run it before finishing a change.
 - A failure on one version only: re-run with `--python-versions <that version>`.
   Debug with `.pytest-uv/py<version>/bin/python -m pytest <test id>`.
-- Do not pass `-n` together with `--python-versions`.
+- With `--python-versions`, `-n N` splits N workers between the versions.
 ```
 
 ## Why it suits agents

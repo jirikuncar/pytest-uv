@@ -88,6 +88,25 @@ uv python list --only-installed
 grep requires-python pyproject.toml
 ```
 
+## Using more cores
+
+Each environment gets one worker. With `-n`, the workers are divided evenly between
+the environments and each worker runs its share of the tests, so every test still
+runs once per environment:
+
+```bash
+uv run pytest --python-versions 3.11,3.12,3.13,3.14 -n 16   # four workers per version
+uv run pytest --python-versions auto -n auto                 # one share per CPU
+```
+
+`-n` is rounded down to a multiple of the number of environments, and every environment
+keeps at least one worker. Tests are dealt out by node id, so every worker of an
+environment must collect the same test ids (parametrize with ordered values, not
+sets), and tests should be independent of each other. Extra workers beyond the number
+of tests start and run nothing. `--maxprocesses`
+caps `-n` as usual. Needs pytest-uv in every environment, so a Python outside the
+plugin's `Requires-Python` is a usage error with `-n`.
+
 ## Without `--python-versions`
 
 pytest-uv does nothing: tests run in the current environment, as if the plugin was

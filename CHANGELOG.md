@@ -12,6 +12,12 @@ All notable changes to pytest-uv. The format follows
   in its own environment and worker; `--extras declared` reads `[tool.pytest-uv] extras`. The `python_extras` fixture holds the worker's set, and the Action has an
   `extras` input. See [Extras](https://jirikuncar.github.io/pytest-uv/guide/extras/).
 
+- `--deps django=4.2,5.2` runs every version once per version of a dependency, each in
+  its own environment and worker; packages multiply, and `--deps declared` reads
+  `[tool.pytest-uv.deps]`. The `python_deps` fixture holds the worker's pins, and the
+  Action has a `deps` input. See
+  [Dependency versions](https://jirikuncar.github.io/pytest-uv/guide/dependencies/).
+
 ### Fixed
 
 - `--cov` (pytest-cov) with `--python-versions` crashed with `'Central' object has no attribute 'configure_node'`. Coverage from every version now combines into one

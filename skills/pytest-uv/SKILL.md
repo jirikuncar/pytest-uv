@@ -63,6 +63,10 @@ xdist prints at start-up.
   environment and worker each (`.pytest-uv/py3.13+postgres`); `+` joins extras in a
   set, `declared` reads `[tool.pytest-uv] extras`. The `python_extras` fixture holds
   the worker's set, such as `("postgres",)`.
+- `--deps django=4.2,5.2` tests each version against each Django version (`4.2` means
+  `==4.2.*`; one specifier clause such as `>=5` or `~=4.2` is also accepted, ranges with a comma are not); repeat `--deps` for more packages, which multiply,
+  or use `declared` with `[tool.pytest-uv.deps]`. The `python_deps` fixture holds the
+  worker's pins, such as `{"django": "4.2"}`.
 - `.pytest-uv/` is a cache with its own `.gitignore`; deleting it is always safe.
 - A failing `uv` step stops the run with a usage error that includes uv's stderr.
   Add `-v` to stream uv's output while it runs.

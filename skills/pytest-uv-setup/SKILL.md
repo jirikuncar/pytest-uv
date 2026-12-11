@@ -90,6 +90,7 @@ relative paths resolve from there, so running pytest from a subdirectory works.
 | Key            | Default                                                              | Meaning                                           |
 | -------------- | -------------------------------------------------------------------- | ------------------------------------------------- |
 | `versions`     | none                                                                 | list used by `--python-versions declared`         |
+| `deps`         | none                                                                 | package versions used by `--deps declared`        |
 | `extras`       | none                                                                 | extras sets used by `--extras declared`           |
 | `venv-dir`     | `".pytest-uv"`                                                       | where the per-version venvs live                  |
 | `sync-args`    | `[]`                                                                 | extra arguments for `uv sync` (lockfile projects) |
@@ -116,6 +117,10 @@ sync-args = ["--all-extras"]
 To test each version with and without an extra instead, run
 `uv run pytest --python-versions 3.12,3.13 --extras=-,postgres` (`+` joins extras in a
 set), or keep the sets in `extras = [[], ["postgres"]]` and pass `--extras declared`.
+
+To test several versions of a dependency, run
+`uv run pytest --python-versions 3.12,3.13 --deps django=4.2,5.2`, or keep them in
+`deps = { django = ["4.2", "5.2"] }` and pass `--deps declared`.
 
 Changing any of these, `pyproject.toml` or `uv.lock` rebuilds the venvs on the next
 run. Invalid values (a string where a list is expected) are a usage error.

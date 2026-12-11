@@ -33,10 +33,10 @@ def fake_envs(monkeypatch):
     """Replace prepare_envs; records its arguments and returns fake envs."""
     calls = []
 
-    def prepare(versions, settings, *, extras, uv, log):
+    def prepare(versions, settings, *, extras, deps, uv, log):
         calls.append(
             SimpleNamespace(
-                versions=versions, extras=extras, settings=settings, log=log
+                versions=versions, extras=extras, deps=deps, settings=settings, log=log
             )
         )
         envs = [
@@ -46,9 +46,11 @@ def fake_envs(monkeypatch):
                 full_version=f"{v}.1",
                 sys_path=(f"/venvs/py{v}/lib/python{v}", f"/venvs/py{v}/site-packages"),
                 extras=e,
+                deps=d,
             )
             for v in versions
             for e in extras
+            for d in deps
         ]
         return [
             replace(env, python=settings.venv_dir / f"py{env.label}" / "bin" / "python")
@@ -252,6 +254,7 @@ class TestConfigureNode:
 
         assert node.workerinput["python_version"] == "3.12"
         assert node.workerinput["python_extras"] == []
+        assert node.workerinput["python_deps"] == {}
         head = [] if sys.flags.safe_path else controller[:1]
         assert xdist.workermanage._sys_path == [
             *head,
@@ -322,7 +325,30 @@ class TestPythonExtrasFixture:
         assert plugin._worker_python_extras(config) == ("pg",)
 
 
+class TestPythonDepsFixture:
+    def test_none_without_plugin(self, pytester):
+        pytester.makepyfile(
+            "def test_it(python_deps):\n    assert python_deps is None\n"
+        )
+        pytester.runpytest().assert_outcomes(passed=1)
+
+
 class TestReportHeader:
+    def test_lists_deps_cells(self, project, fake_envs, restore_xdist_sys_path):
+        config = project.parseconfigure(
+            "--python-versions=3.12", "--deps=django=4.2,5.2"
+        )
+        assert [c.deps for c in fake_envs] == [
+            [(("django", "4.2"),), (("django", "5.2"),)]
+        ]
+        assert plugin.pytest_report_header(config) == (
+            "pytest-uv: 3.12~django-4.2 (3.12.1), 3.12~django-5.2 (3.12.1)"
+        )
+
+    def test_deps_require_python_versions(self, project):
+        result = project.runpytest("--deps=django=4.2")
+        assert "--deps requires --python-versions" in result.stderr.str()
+
     def test_lists_full_versions(self, project, fake_envs, restore_xdist_sys_path):
         config = project.parseconfigure("--python-versions=3.12,3.13")
         assert plugin.pytest_report_header(config) == (

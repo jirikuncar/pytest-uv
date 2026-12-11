@@ -16,6 +16,11 @@ inputs:
       Extras sets passed to pytest as --extras, e.g. '-,postgres,postgres+redis'
       or 'declared'; empty tests without extras.
     default: ""
+  deps:
+    description: >-
+      Dependency versions passed to pytest as one --deps each, one per line, e.g.
+      'django=4.2,5.2' or 'declared'; empty pins nothing.
+    default: ""
   pytest-args:
     description: Extra arguments for pytest, split like a shell command line.
     default: ""
@@ -79,10 +84,13 @@ runs:
       env:
         VERSIONS: ${{ steps.versions.outputs.python-versions }}
         EXTRAS: ${{ inputs.extras }}
+        DEPS: ${{ inputs.deps }}
         PYTEST_ARGS: ${{ inputs.pytest-args }}
       run: >-
         uv run --no-sync python -c 'import os, shlex, sys, pytest;
         extras = os.environ["EXTRAS"].strip();
         sys.exit(pytest.main(["--python-versions", os.environ["VERSIONS"],
         *(["--extras", extras] if extras else []),
+        *[a for d in os.environ["DEPS"].splitlines() if d.strip()
+        for a in ("--deps", d.strip())],
         *shlex.split(os.environ["PYTEST_ARGS"])]))'

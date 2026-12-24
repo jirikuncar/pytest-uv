@@ -2,8 +2,9 @@
 
     uv run python benchmarks/compare.py [REPS] [CASE ...]
 
-Needs uv and network access. Each case runs cold (its environments deleted, uv's cache
-warm) and warm (environments reused); the median of REPS runs is printed.
+Needs uv and network access. Each case runs cold (its environments deleted) and warm
+(environments reused, nox with ``-r``); the median of REPS runs is printed. uv's cache
+is filled by the first case, so use REPS of 3 or more.
 """
 
 from __future__ import annotations
@@ -93,7 +94,11 @@ def test_cpu(i):
 
 
 def sh(cmd: list[str], cwd: Path, env: dict[str, str] | None = None) -> None:
-    subprocess.run(cmd, cwd=cwd, env=env, check=True, capture_output=True)
+    result = subprocess.run(
+        cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=600
+    )
+    if result.returncode:
+        sys.exit(f"{' '.join(map(str, cmd))} failed:\n{result.stdout}{result.stderr}")
 
 
 def make_project(root: Path) -> None:
@@ -127,14 +132,14 @@ def make_controller(path: Path) -> str:
     return str(path / "ctl/bin/pytest")
 
 
-def cases(pytest: str, tmp: Path) -> dict[str, tuple[list[str] | None, str]]:
+def cases(pytest: str) -> dict[str, tuple[list[str] | None, str]]:
     versions = ",".join(PYTHONS)
     uv_pytest = [pytest, *PYTEST, "--python-versions", versions]
     tox = ["uvx", "--from", "tox", "tox"]
     tox_uv = ["uvx", "--from", "tox", "--with", "tox-uv", "tox"]
     nox = ["uvx", "nox"]
     return {
-        "serial uv loop": (None, ""),
+        "uv loop": (None, ""),
         "tox": (tox, ".tox"),
         "tox -p": ([*tox, "-p"], ".tox"),
         "tox-uv -p": ([*tox_uv, "-p"], ".tox"),
@@ -166,12 +171,12 @@ def timed(
         if envdir:
             shutil.rmtree(project / envdir, ignore_errors=True)
         if warm:
-            subprocess.run(cmd, cwd=project, capture_output=True, check=True)
+            sh(cmd, project)
         start = time.perf_counter()
         if cmd is None:
             serial_loop(project, tmp)
         else:
-            subprocess.run(cmd, cwd=project, capture_output=True, check=True)
+            sh(cmd + (["-r"] if warm and cmd[1:2] == ["nox"] else []), project)
         times.append(time.perf_counter() - start)
     return statistics.median(times)
 
@@ -183,7 +188,9 @@ def main() -> None:
         tmp = Path(tmp_name)
         project = tmp / "project"
         make_project(project)
-        everything = cases(make_controller(tmp), tmp)
+        everything = cases(make_controller(tmp))
+        if unknown := set(selected) - set(everything):
+            sys.exit(f"unknown cases {sorted(unknown)}; choose from {list(everything)}")
         print(f"{os.cpu_count()} cores, Pythons {', '.join(PYTHONS)}, median of {reps}")
         print(f"{'case':24}{'cold':>8}{'warm':>8}")
         for name, (cmd, envdir) in everything.items():

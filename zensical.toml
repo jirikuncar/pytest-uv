@@ -41,6 +41,7 @@ nav = [
     { "nox" = "alternatives/vs-nox.md" },
     { "Shell loop over uv run" = "alternatives/vs-shell-loop.md" },
     { "pytest-xdist alone" = "alternatives/vs-xdist.md" },
+    { "Benchmarks" = "alternatives/benchmarks.md" },
   ] },
 ]
 

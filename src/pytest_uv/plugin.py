@@ -23,6 +23,7 @@ from .envs import (
     self_requirement,
 )
 from .resolver import DepsSet, ExtrasSet, resolve_deps, resolve_extras, resolve_versions
+from .scheduler import EnvScheduling, split_workers, worker_spec
 
 
 @dataclass
@@ -30,7 +31,7 @@ class _State:
     versions: list[str]
     extras: list[ExtrasSet] = field(default_factory=lambda: [()])
     deps: list[DepsSet] = field(default_factory=lambda: [()])
-    workers_per_env: int = 1
+    max_workers: int | None = None
     envs: dict[str, Env] = field(default_factory=dict)
     sys_path_head: list[str] = field(default_factory=list)
     xdist_sys_path: list[str] | None = None
@@ -52,9 +53,10 @@ def pytest_addoption(parser: pytest.Parser) -> None:
             "Run the whole test suite once per Python version, each in its own "
             "uv-managed venv and xdist worker. VERSIONS is 'auto' (installed "
             "versions matching requires-python), 'declared' ([tool.pytest-uv] "
-            "versions) or a list like '3.12,3.13'. With -n N, every environment "
-            "gets N divided by the number of environments workers, each running "
-            "a share of the tests. Not combinable with --dist other than 'each'."
+            "versions) or a list like '3.12,3.13'. With -n N, N workers are "
+            "shared between the environments and move to where tests are left; "
+            "every environment starts with at least one. Not combinable with "
+            "--dist other than 'each'."
         ),
     )
     group.addoption(
@@ -89,14 +91,28 @@ def pytest_load_initial_conftests(early_config: pytest.Config) -> Any:
     """Announce ``--dist each`` before plugins such as pytest-cov read it.
 
     pytest-cov picks its distributed mode from ``-n``/``--dist`` here, well
-    before ``pytest_configure`` sets ``dist``.
+    before ``pytest_configure`` sets ``dist``. It also erases old coverage data
+    here, on workers too, so a worker that starts after another one finished
+    would delete that worker's data.
     """
     namespace = early_config.known_args_namespace
+    if _is_worker_process():
+        namespace.cov_append = True
     if getattr(namespace, "python_versions", None) is not None and (
         getattr(namespace, "dist", "no") == "no"
     ):
         namespace.dist = "each"
     yield
+
+
+def _is_worker_process() -> bool:
+    """Whether this is an xdist worker, before ``config.workerinput`` exists.
+
+    The variable alone also matches a pytest that a test runs in a subprocess;
+    execnet starts workers with ``python -c``, which leaves no main file.
+    """
+    main = sys.modules["__main__"]
+    return "PYTEST_XDIST_WORKER" in os.environ and not hasattr(main, "__file__")
 
 
 @pytest.hookimpl(wrapper=True, tryfirst=True)
@@ -169,28 +185,24 @@ def pytest_configure(config: pytest.Config) -> None:
     state.original_sys_path = list(xdist_sys_path)
     state.sys_path_head = _sys_path_head(state.original_sys_path)
 
-    state.workers_per_env = _workers_per_env(config, envs)
-    if state.workers_per_env == 1:
-        config.option.tx = [f"popen//python={env.python}" for env in envs]
-    else:
-        config.option.tx = [
-            f"popen//python={env.python}//shard={shard}"
-            for env in envs
-            for shard in range(state.workers_per_env)
-        ]
+    state.max_workers = _max_workers(config, envs)
+    counts = split_workers(state.max_workers or 0, len(envs))
+    config.option.tx = [
+        worker_spec(str(env.python)) for env, n in zip(envs, counts) for _ in range(n)
+    ]
     config.option.dist = "each"
     if config.option.maxworkerrestart is None:
         config.option.maxworkerrestart = str(4 * len(config.option.tx))
 
 
-def _workers_per_env(config: pytest.Config, envs: list[Env]) -> int:
-    """Workers per environment from ``-n``: at least one, the rest split evenly."""
+def _max_workers(config: pytest.Config, envs: list[Env]) -> int | None:
+    """Workers to share between environments (``-n``), ``None`` for one each."""
     requested = config.getoption("numprocesses", None)
     if not isinstance(requested, int) or requested <= 0:
-        return 1
+        return None
     maximum = config.getoption("maxprocesses", None)
-    per_env = max(1, min(requested, maximum or requested) // len(envs))
-    if per_env > 1:
+    workers = min(requested, maximum or requested)
+    if workers > len(envs):
         for env in envs:
             if not self_requirement(env.full_version):
                 raise pytest.UsageError(
@@ -198,7 +210,7 @@ def _workers_per_env(config: pytest.Config, envs: list[Env]) -> int:
                     f"Python {env.full_version} is outside its Requires-Python; "
                     "drop -n or that version."
                 )
-    return per_env
+    return workers
 
 
 def _check_options(config: pytest.Config, settings: Settings) -> None:
@@ -283,12 +295,22 @@ def pytest_configure_node(node: Any) -> None:
     node.workerinput["python_version"] = env.version
     node.workerinput["python_extras"] = list(env.extras)
     node.workerinput["python_deps"] = dict(env.deps)
-    if state.workers_per_env > 1:
-        node.workerinput["python_shard"] = [
-            int(node.gateway.spec.shard),
-            state.workers_per_env,
-        ]
     state.xdist_sys_path[:] = [*state.sys_path_head, *env.sys_path]
+
+
+@pytest.hookimpl(optionalhook=True, tryfirst=True)
+def pytest_xdist_make_scheduler(config: pytest.Config) -> EnvScheduling | None:
+    """Use our scheduler, unless a worker lacks pytest-uv.
+
+    Such a worker would erase coverage data (see ``pytest_load_initial_conftests``),
+    which is safe only under xdist's own ``each``: it starts all workers first.
+    """
+    state = config.stash.get(_STATE, None)
+    if state is None or not state.envs:
+        return None
+    if not all(self_requirement(env.full_version) for env in state.envs.values()):
+        return None
+    return EnvScheduling(config, list(state.envs), state.max_workers)
 
 
 def pytest_unconfigure(config: pytest.Config) -> None:
@@ -311,29 +333,9 @@ def pytest_report_header(config: pytest.Config) -> str | None:
             for d in state.deps
         ]
     header = "pytest-uv: " + ", ".join(listed)
-    if state.workers_per_env > 1:
-        header += f" ({state.workers_per_env} workers each)"
+    if state.max_workers is not None and state.envs:
+        header += f" ({max(state.max_workers, len(state.envs))} workers)"
     return header
-
-
-@pytest.hookimpl(trylast=True)
-def pytest_collection_modifyitems(
-    config: pytest.Config, items: list[pytest.Item]
-) -> None:
-    """On a worker that shares its environment, keep every n-th test by node id.
-
-    Ranking by node id, not collection order, keeps the shards disjoint when
-    workers collect the same tests in a different order (hash seeds, sets).
-    """
-    shard = getattr(config, "workerinput", {}).get("python_shard")
-    if shard is None:
-        return
-    index, count = shard
-    by_id = sorted(range(len(items)), key=lambda i: items[i].nodeid)
-    mine = {i for rank, i in enumerate(by_id) if rank % count == index}
-    deselected = [item for i, item in enumerate(items) if i not in mine]
-    items[:] = [item for i, item in enumerate(items) if i in mine]
-    config.hook.pytest_deselected(items=deselected)
 
 
 @pytest.fixture(scope="session")

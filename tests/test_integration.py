@@ -222,7 +222,34 @@ def test_extra_workers_split_each_version(sample_project):
     )
     assert_ok(result)
     assert passed(result) == SAMPLE_TESTS * len(VERSIONS)
-    assert "(2 workers each)" in result.stdout
+    assert "(4 workers)" in result.stdout
+
+
+def test_freed_worker_moves_to_the_version_with_tests_left(sample_project):
+    """The light version collects nothing, and last, which must not fail the run."""
+    light, heavy = VERSIONS[:2]
+    (sample_project / "tests" / "test_unbalanced.py").write_text(
+        "import sys, time\n"
+        "import pytest\n"
+        f"heavy = '{heavy}' == '%d.%d' % sys.version_info[:2]\n"
+        "if not heavy:\n"
+        "    time.sleep(1)\n"
+        "    pytest.skip('light', allow_module_level=True)\n"
+        "@pytest.mark.parametrize('i', range(60))\n"
+        "def test_heavy(i):\n"
+        "    time.sleep(0.1)\n"
+    )
+    result = run_pytest(
+        sample_project,
+        f"--python-versions={light},{heavy}",
+        "-n2",
+        "-v",
+        "tests/test_unbalanced.py",
+    )
+    assert_ok(result)
+    assert passed(result) == 60
+    ran_on = set(re.findall(r"^\[(gw\d+)\] .*PASSED", result.stdout, re.M))
+    assert ran_on == {"gw1", "gw2"}
 
 
 @pytest.mark.parametrize("locked", [False, True], ids=["pip", "sync"])
@@ -276,6 +303,23 @@ def test_coverage_combines_versions(coverage_project):
         coverage_project, "--python-versions=3.12,3.13", "--cov", "--cov-fail-under=100"
     )
     assert_ok(result)
+    assert total_coverage(result) == "100%"
+
+
+def test_coverage_survives_a_late_worker(coverage_project):
+    """A worker that starts after another finished must not erase its data."""
+    (coverage_project / "tests" / "test_heavy.py").write_text(
+        "import sys, time\n"
+        "import pytest\n"
+        "@pytest.mark.parametrize('i', range(60 * (sys.version_info >= (3, 13))))\n"
+        "def test_heavy(i):\n"
+        "    time.sleep(0.1)\n"
+    )
+    result = run_pytest(
+        coverage_project, "--python-versions=3.12,3.13", "-n2", "-v", "--cov"
+    )
+    assert_ok(result)
+    assert "[gw2]" in result.stdout
     assert total_coverage(result) == "100%"
 
 

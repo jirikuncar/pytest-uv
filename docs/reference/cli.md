@@ -68,9 +68,8 @@ With `--python-versions`, pytest-uv configures xdist itself:
 | `--dist`               | `each`: every worker runs the tests it was given                 |
 | `--max-worker-restart` | Four per worker, unless set                                      |
 
-With `-n N`, each environment gets N divided by the number of environments workers
-(at least one), and each runs every n-th test, so every test still runs once per
-environment. See [Using more cores](../guide/versions.md#using-more-cores).
+With `-n N`, the environments share N workers (at least one each to start with), and
+every test still runs once per environment. See [Using more cores](../guide/versions.md#using-more-cores).
 
 ## Options it cannot be combined with
 

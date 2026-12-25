@@ -56,8 +56,8 @@ xdist prints at start-up.
 
 - Do not pass `--tx`, `--pdb` or a `--dist` other than `each`
   with `--python-versions`: pytest-uv rejects them with a usage error. It already runs
-  one worker per version; `-n N` gives each of E environments N/E workers (at least one),
-  each running every n-th test, e.g. `-n 16` with four versions is four workers each.
+  one worker per version; `-n N` shares N workers between the environments (at least one
+  each to start with) and moves them to where tests are left.
 - Tests that need the running version read the `python_version` fixture: `"3.13"` on
   a pytest-uv worker, `None` without `--python-versions`.
 - `--extras=-,postgres` tests each version without extras and with `postgres`, one

@@ -14,12 +14,13 @@ the two interact; don't rely on memory.
   `pytest_configure` is `trylast`. Ours is `tryfirst` and sets `config.option.tx` and
   `config.option.dist = "each"` before xdist reads them.
 - With `--python-versions`, `--tx`, `--pdb`, a `--dist` other than `each`, and a
-  disabled xdist raise `pytest.UsageError`. `-n N` means N // environments workers per
-  environment: a wrapper on `pytest_cmdline_main` sets `dist=each` before xdist turns
-  `-n` into `load`, each worker's spec carries `//shard=<i>` (it survives xdist's
-  replacement of a crashed worker, a gateway id does not), and the workers' trailing
-  `pytest_collection_modifyitems` keeps every n-th item. The
+  disabled xdist raise `pytest.UsageError`. The
   message starts with `pytest-uv:`, names the option and says what to do instead.
+- `-n N` means N workers shared between the environments: a wrapper on
+  `pytest_cmdline_main` sets `dist=each` before xdist turns `-n` into `load`, and
+  `pytest_xdist_make_scheduler` returns `EnvScheduling`. It starts workers mid-run
+  through `DSession.nodemanager` and `_active_nodes`; check both, and the scheduler
+  calls in `xdist/dsession.py`, against new xdist releases.
 - `--collect-only` resolves versions but builds no venvs.
 - The first statement of `pytest_configure` is the worker guard
   (`hasattr(config, "workerinput")`). Every hook that should run on the controller only

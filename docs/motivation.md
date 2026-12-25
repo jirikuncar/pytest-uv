@@ -54,7 +54,7 @@ uv run pytest --python-versions auto
   and with and without an extra is [`--extras`](guide/extras.md).
 - **You want one version spread over many CPUs.** That is plain `pytest -n auto`
   ([pytest-xdist alone](alternatives/vs-xdist.md)). With several versions,
-  [`-n`](guide/versions.md#using-more-cores) splits the workers between them.
+  [`-n`](guide/versions.md#using-more-cores) shares the workers between them.
 - **Versions need different machines.** Operating systems, architectures or system
   libraries still need a CI matrix; pytest-uv can run inside each job.
 - **You can't use uv.** pytest-uv builds every environment with it.

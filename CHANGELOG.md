@@ -18,9 +18,8 @@ All notable changes to pytest-uv. The format follows
   Action has a `deps` input. See
   [Dependency versions](https://jirikuncar.github.io/pytest-uv/guide/dependencies/).
 
-- `-n N` with `--python-versions` divides N workers between the environments, each
-  running a share of the tests (`-n 16` with four versions is four workers per
-  version). Before, `-n` was a usage error. See
+- `-n N` with `--python-versions` shares N workers between the environments and moves
+  them to the environments with tests left. Before, `-n` was a usage error. See
   [Using more cores](https://jirikuncar.github.io/pytest-uv/guide/versions/#using-more-cores).
 
 ### Fixed
@@ -29,6 +28,8 @@ All notable changes to pytest-uv. The format follows
   report. See [Coverage](https://jirikuncar.github.io/pytest-uv/guide/coverage/).
 - A worker that cannot start, such as one missing a plugin, is no longer replaced
   forever: `--max-worker-restart` defaults to four per version, as with `-n`.
+- A run no longer fails with "no tests ran" when the last environment to finish
+  collecting has no tests.
 
 ## [0.1.0] - 2026-12-05
 

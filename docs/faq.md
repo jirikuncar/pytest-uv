@@ -42,8 +42,7 @@ code changes need no rebuild. See [Environments](guide/environments.md).
 ## Can I use `-n auto` to make it faster?
 
 Yes. Without `-n`, each version runs in one worker and the versions run in parallel.
-With `-n`, the workers are divided between the versions and each runs a share of the
-tests: `-n 16` with four versions is four workers per version. See
+With `-n`, the versions share the workers, which move to the versions with tests left. See
 [Using more cores](guide/versions.md#using-more-cores).
 
 ## How do I debug a failure that happens on one version only?

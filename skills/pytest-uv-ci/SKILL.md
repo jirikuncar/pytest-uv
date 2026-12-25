@@ -82,7 +82,7 @@ jobs:
   sync uses `--frozen`, so check the lock here.
 - Use `--python-versions declared` to keep the list in `[tool.pytest-uv] versions`
   instead of the workflow.
-- `-n N` in `pytest-args` splits N workers between the versions (`-n 16`, four versions: four workers each); without it each version has one worker.
+- `-n N` in `pytest-args` shares N workers between the versions and moves them to where tests are left; without it each version has one worker.
 
 ## Caching `.pytest-uv/`
 

@@ -6,7 +6,8 @@ through [.claude/CLAUDE.md](.claude/CLAUDE.md); review rules are in [REVIEW.md](
 pytest-uv is a pytest plugin: `pytest --python-versions 3.12,3.13` prepares one venv
 per version with `uv` and runs the whole suite once per version on pytest-xdist
 workers. The code is in `src/pytest_uv/`: `plugin.py` (pytest hooks), `resolver.py`
-(which versions) and `envs.py` (building the venvs). User documentation is in
+(which versions), `envs.py` (building the venvs) and `scheduler.py` (which worker runs
+what). User documentation is in
 `docs/`; the Agent Skills shipped to users are in `skills/`.
 
 ## Commands
@@ -64,9 +65,10 @@ environment, usually without a clear error.
    `pytest_configure`; without it each worker tries to build venvs.
 1. **`--dist each`, one worker per environment unless `-n`.** `--python-versions` with
    `--tx`, `--pdb` or a `--dist` other than `each` is a `pytest.UsageError`, not a
-   silent rewrite. `-n N` adds workers per environment that each run a disjoint share
-   of the tests (shard from the spec, `items[i::k]`), so a test runs once per
-   environment.
+   silent rewrite. With `-n N`, `scheduler.py` shares N workers between the environments;
+   a test runs once per environment.
+1. **Workers never erase coverage data.** Workers start while others have finished, and
+   pytest-cov erases `.coverage.*` as it loads, so workers get `cov_append`.
 1. **Workers import from their own venv.** xdist sends the controller's `sys.path` to
    every `popen` worker (`xdist/remote.py`: `sys.path = change_sys_path`). In
    `pytest_configure_node`, pytest-uv rewrites that list (`xdist.workermanage._sys_path`)

@@ -9,7 +9,7 @@
 > [!WARNING]
 > pytest-uv is in early development (alpha). Options, configuration and behaviour may
 > change between releases without a deprecation period. Worker isolation relies on a
-> private pytest-xdist attribute, tested with xdist 3.0 to 3.8. Please
+> private pytest-xdist attribute, tested with xdist 3.2 to 3.9. Please
 > [report issues](https://github.com/jirikuncar/pytest-uv/issues).
 
 Run your test suite on every Python version you support, in one `pytest` command.
@@ -61,8 +61,8 @@ sync-args = ["--no-default-groups", "--group", "test"]   # with uv.lock
 install-args = ["-e", ".", "--group", "test"]            # without uv.lock
 ```
 
-Each version gets one worker; `-n 16` divides 16 workers between the versions, each
-running a share of the tests. `--pdb` cannot be combined with `--python-versions`
+Each version gets one worker; `-n 16` shares 16 workers between the versions and
+moves them to where tests are left. `--pdb` cannot be combined with `--python-versions`
 because workers have no terminal. To debug interactively, run the version's
 interpreter directly:
 `.pytest-uv/py3.13/bin/python -m pytest tests/test_foo.py::test_bar --pdb`.

@@ -90,22 +90,26 @@ grep requires-python pyproject.toml
 
 ## Using more cores
 
-Each environment gets one worker. With `-n`, the workers are divided evenly between
-the environments and each worker runs its share of the tests, so every test still
-runs once per environment:
+Each environment gets one worker. With `-n`, the environments share that many workers,
+and every test still runs once per environment:
 
 ```bash
-uv run pytest --python-versions 3.11,3.12,3.13,3.14 -n 16   # four workers per version
-uv run pytest --python-versions auto -n auto                 # one share per CPU
+uv run pytest --python-versions 3.11,3.12,3.13,3.14 -n 16
+uv run pytest --python-versions auto -n auto
 ```
 
-`-n` is rounded down to a multiple of the number of environments, and every environment
-keeps at least one worker. Tests are dealt out by node id, so every worker of an
-environment must collect the same test ids (parametrize with ordered values, not
-sets), and tests should be independent of each other. Extra workers beyond the number
-of tests start and run nothing. `--maxprocesses`
-caps `-n` as usual. Needs pytest-uv in every environment, so a Python outside the
-plugin's `Requires-Python` is a usage error with `-n`.
+Every environment starts with an even share, at least one worker each. Workers of an
+environment take tests from each other, and when an environment is done its workers are
+replaced by workers for the one with the most work left. Environments with uneven
+suites, such as one version, extra or dependency pin with many more tests, therefore
+keep the workers busy. No extra worker is started
+mid-run for less work than its startup costs.
+
+All workers of an environment must collect the same test ids (parametrize with stable
+values), and tests should be independent of each other. `--maxprocesses` caps `-n` as
+usual. Workers added mid-run get new ids, so `PYTEST_XDIST_WORKER` can go past
+`PYTEST_XDIST_WORKER_COUNT`. `-n` needs pytest-uv in every environment, so a Python outside the plugin's
+`Requires-Python` is a usage error.
 
 ## Without `--python-versions`
 

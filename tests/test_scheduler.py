@@ -23,7 +23,9 @@ class Simulation:
         self.reorder = reorder
         self.ran = {env: Counter() for env in suites}
         self.reports = []
-        self.peak = self.started = 0
+        self.ids = iter(())
+        self.crash_delay = 0.05
+        self.peak = self.started = self.stopped = 0
         self.session = SimpleNamespace(
             shuttingdown=False,
             shouldstop=False,
@@ -66,14 +68,15 @@ class Node:
         )
         self.tests = None
         self.reverse = sim.reorder and sim.started % 2 == 1
-        self.shutting_down = False
+        self.shutting_down = self.dead = False
+        self.channel = SimpleNamespace(isclosed=lambda: True)
         self.queue, self.held, self.running = [], [], False
         sim.started += 1
         sim.at(0, lambda: sim.sched.add_node(self))
         sim.at(STARTUP, self.collected)
 
     def collected(self):
-        self.tests = list(self.sim.suites[self.python])
+        self.tests = next(self.sim.ids, None) or list(self.sim.suites[self.python])
         if self.reverse:
             self.tests.reverse()
         self.sim.sched.add_node_collection(self, self.tests)
@@ -81,15 +84,22 @@ class Node:
         self.advance()
 
     def send_runtest_some(self, indices):
+        if self.dead:
+            raise OSError("cannot send (already closed?)")
         self.queue += indices
         self.advance()
 
     def send_steal(self, indices):
+        if self.dead:
+            raise OSError("cannot send (already closed?)")
         taken = indices if set(indices) <= set(self.queue) else []
         self.queue = [i for i in self.queue if i not in taken]
         self.sim.at(
             0, lambda: self.sim.sched.remove_pending_tests_from_node(self, taken)
         )
+
+    def ensure_teardown(self):
+        self.sim.stopped += 1
 
     def shutdown(self):
         self.shutting_down = True
@@ -99,7 +109,8 @@ class Node:
         while self.queue and len(self.held) < 2:
             self.held.append(self.queue.pop(0))
         if (
-            self.running
+            self.dead
+            or self.running
             or self.tests is None
             or self not in self.sim.session._active_nodes
         ):
@@ -120,14 +131,18 @@ class Node:
         self.sim.ran[self.python][test] += 1
         if test == self.sim.crash:
             self.sim.crash = None
-            self.shutting_down = True
-            assert self.sim.sched.remove_node(self) == test
-            self.sim.session._active_nodes.add(Node(self.sim, self.python))
-            self.sim.session._active_nodes.remove(self)
+            self.dead = True
+            self.sim.at(self.sim.crash_delay, lambda: self.errordown(test))
             return
         duration = self.sim.suites[self.python][test]
         self.sim.sched.mark_test_complete(self, index, duration)
         self.advance()
+
+    def errordown(self, test):
+        self.shutting_down = True
+        assert self.sim.sched.remove_node(self) == test
+        self.sim.session._active_nodes.add(Node(self.sim, self.python))
+        self.sim.session._active_nodes.remove(self)
 
 
 def suite(count, duration=0.1):
@@ -154,6 +169,23 @@ def test_workers_move_to_the_heavy_env(monkeypatch):
     # 44s of tests on 4 workers; staying put would take 20s or more.
     assert sim.run() < 13
     assert sim.peak == 4
+    assert sim.stopped >= 2
+
+
+def test_crash_does_not_stop_workers_from_moving(monkeypatch):
+    heavy = {f"heavy{i:03}": 0.1 for i in range(900)}
+    suites = {"a": suite(400), "b": suite(400), "c": heavy}
+    sim = Simulation(monkeypatch, suites, 3, crash="heavy299")
+    sim.run()
+    # Three workers, one replacement, and the two freed by a and b.
+    assert sim.started >= 6
+
+
+def test_recall_from_a_worker_that_just_died(monkeypatch):
+    sim = Simulation(monkeypatch, {"a": suite(100, 0.01)}, 2, crash="t0010")
+    sim.crash_delay = 5
+    sim.run()
+    assert sim.ran["a"] == Counter(dict.fromkeys(suite(100), 1))
 
 
 def test_slow_tests_at_the_end_are_shared(monkeypatch):
@@ -212,6 +244,13 @@ def test_different_collections_are_an_error(monkeypatch):
     assert [r.outcome for r in sim.reports] == ["failed"]
     assert "Different tests were collected" in sim.reports[0].longrepr
     assert sum(sim.ran["a"].values()) == 40
+
+
+def test_tests_without_a_usable_worker_end_the_run(monkeypatch):
+    sim = Simulation(monkeypatch, {"a": suite(40)}, 1, crash="t0003")
+    sim.ids = iter([list(suite(40)), ["other"]])
+    sim.run()
+    assert [r.outcome for r in sim.reports] == ["failed"]
 
 
 @pytest.mark.parametrize(

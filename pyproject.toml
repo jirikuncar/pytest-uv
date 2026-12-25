@@ -32,7 +32,7 @@ classifiers = [
 ]
 dependencies = [
     "pytest>=7.0",
-    "pytest-xdist>=3.0",
+    "pytest-xdist>=3.2",
     "packaging",
 ]
 
@@ -75,7 +75,7 @@ select = ["E", "F", "I", "W", "UP", "PT"]
 test = [
     "pytest>=7.0",
     "pytest-cov>=5",
-    "pytest-xdist>=3.0",
+    "pytest-xdist>=3.2",
 ]
 dev = [
     {include-group = "test"},

@@ -102,11 +102,13 @@ Every environment starts with an even share, at least one worker each. Workers o
 environment take tests from each other, and when an environment is done its workers are
 replaced by workers for the one with the most work left. Environments with uneven
 suites, such as one version, extra or dependency pin with many more tests, therefore
-keep the workers busy. No worker is started for less work than its startup costs.
+keep the workers busy. No extra worker is started
+mid-run for less work than its startup costs.
 
 All workers of an environment must collect the same test ids (parametrize with stable
 values), and tests should be independent of each other. `--maxprocesses` caps `-n` as
-usual. `-n` needs pytest-uv in every environment, so a Python outside the plugin's
+usual. Workers added mid-run get new ids, so `PYTEST_XDIST_WORKER` can go past
+`PYTEST_XDIST_WORKER_COUNT`. `-n` needs pytest-uv in every environment, so a Python outside the plugin's
 `Requires-Python` is a usage error.
 
 ## Without `--python-versions`

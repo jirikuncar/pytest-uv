@@ -9,7 +9,7 @@
 > [!WARNING]
 > pytest-uv is in early development (alpha). Options, configuration and behaviour may
 > change between releases without a deprecation period. Worker isolation relies on a
-> private pytest-xdist attribute, tested with xdist 3.0 to 3.8. Please
+> private pytest-xdist attribute, tested with xdist 3.2 to 3.9. Please
 > [report issues](https://github.com/jirikuncar/pytest-uv/issues).
 
 Run your test suite on every Python version you support, in one `pytest` command.

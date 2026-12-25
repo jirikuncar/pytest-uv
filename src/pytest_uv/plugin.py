@@ -245,7 +245,7 @@ def _check_options(config: pytest.Config, settings: Settings) -> None:
 def _xdist_sys_path() -> list[str]:
     """The list xdist sends to popen workers as their ``sys.path``.
 
-    xdist (3.0 to at least 3.8) freezes the controller's ``sys.path`` in
+    xdist (3.2 to at least 3.9) freezes the controller's ``sys.path`` in
     ``xdist.plugin._sys_path`` and ``WorkerController.setup`` sends it to
     every popen worker right after ``pytest_configure_node``. We rewrite it
     in place per node so each worker keeps its own venv's ``sys.path``.

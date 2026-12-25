@@ -309,7 +309,7 @@ test = [
 requires-dist = [
     { name = "packaging" },
     { name = "pytest", specifier = ">=7.0" },
-    { name = "pytest-xdist", specifier = ">=3.0" },
+    { name = "pytest-xdist", specifier = ">=3.2" },
 ]
 
 [package.metadata.requires-dev]
@@ -317,13 +317,13 @@ dev = [
     { name = "pre-commit", specifier = ">=4.0" },
     { name = "pytest", specifier = ">=7.0" },
     { name = "pytest-cov", specifier = ">=5" },
-    { name = "pytest-xdist", specifier = ">=3.0" },
+    { name = "pytest-xdist", specifier = ">=3.2" },
     { name = "ruff", specifier = ">=0.9" },
 ]
 test = [
     { name = "pytest", specifier = ">=7.0" },
     { name = "pytest-cov", specifier = ">=5" },
-    { name = "pytest-xdist", specifier = ">=3.0" },
+    { name = "pytest-xdist", specifier = ">=3.2" },
 ]
 
 [[package]]

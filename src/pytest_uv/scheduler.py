@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 from collections import deque
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -22,7 +22,7 @@ class _Worker:
     """``todo`` and ``sent`` hold indices into the environment's ``tests``."""
 
     env: _EnvQueue
-    started: float
+    started: float | None
     todo: deque[int] = field(default_factory=deque)
     sent: list[int] = field(default_factory=list)
     to_local: list[int] | None = None
@@ -80,6 +80,7 @@ class EnvScheduling:
         self._spawned: dict[Any, float] = {}
         self._start = time.perf_counter()
         self._crashed: _EnvQueue | None = None
+        self._finished: list[Any] = []
 
     @property
     def nodes(self) -> list[Any]:
@@ -99,7 +100,7 @@ class EnvScheduling:
 
     def add_node(self, node: Any) -> None:
         env = self.envs[_python(node)]
-        started = self._spawned.pop(node, self._start)
+        started = self._spawned.pop(node, None if env.startup else self._start)
         self.workers[node] = env.workers[node] = _Worker(env, started)
 
     def add_node_collection(
@@ -107,7 +108,8 @@ class EnvScheduling:
     ) -> None:
         worker = self.workers[node]
         env = worker.env
-        env.startup = time.perf_counter() - worker.started
+        if worker.started is not None:
+            env.startup = time.perf_counter() - worker.started
         if env.tests is None:
             env.tests = list(collection)
             env.orphans.extend(range(len(env.tests)))
@@ -117,6 +119,8 @@ class EnvScheduling:
             if [collection[i] for i in local] != [env.tests[i] for i in shared]:
                 self._report_mismatch(env, node, collection)
                 node.shutdown()
+                if not any(w.collected for w in env.workers.values()):
+                    env.orphans.clear()
                 return
             worker.to_local = _mapping(shared, local)
             worker.to_env = _mapping(local, shared)
@@ -171,6 +175,7 @@ class EnvScheduling:
         env.orphans.extendleft(reversed([*worker.sent, *worker.todo]))
         self._feed(env)
         if hasattr(node, "workeroutput"):
+            self._finished.append(node)
             self._fill_free_slots(leaving=node)
         if crashed is None:
             return None
@@ -207,8 +212,9 @@ class EnvScheduling:
     def _recall(self, env: _EnvQueue, node: Any, worker: _Worker) -> None:
         movable = worker.sent[MIN_AHEAD:]
         if movable:
-            env.recalling = node
-            node.send_steal(_translate(movable[len(movable) // 2 :], worker.to_local))
+            indices = _translate(movable[len(movable) // 2 :], worker.to_local)
+            if _send(node.send_steal, indices):
+                env.recalling = node
 
     def _top_up(self, env: _EnvQueue, node: Any, worker: _Worker) -> None:
         if self.max_workers is None:
@@ -226,8 +232,10 @@ class EnvScheduling:
                 break
             batch.append(worker.todo.popleft())
         if batch:
-            worker.sent += batch
-            node.send_runtest_some(_translate(batch, worker.to_local))
+            if _send(node.send_runtest_some, _translate(batch, worker.to_local)):
+                worker.sent += batch
+            else:
+                worker.todo.extendleft(reversed(batch))
 
     def _refill(self, env: _EnvQueue, worker: _Worker) -> bool:
         """Give a worker the orphaned tests or half of the longest run left."""
@@ -240,6 +248,7 @@ class EnvScheduling:
         return bool(worker.todo)
 
     def _fill_free_slots(self, leaving: Any = None) -> None:
+        self._stop_finished()
         session = self._session
         if self.max_workers is None or session.shuttingdown or session.shouldstop:
             return
@@ -254,6 +263,15 @@ class EnvScheduling:
             if _gain(env, counts[env.python]) <= 0:
                 return
             self._spawn(env)
+
+    def _stop_finished(self) -> None:
+        """End the processes of finished workers, which xdist keeps to the end.
+
+        A closed channel means that the worker has also run its cleanup.
+        """
+        for node in [n for n in self._finished if n.channel.isclosed()]:
+            self._finished.remove(node)
+            node.ensure_teardown()
 
     def _spawn(self, env: _EnvQueue) -> None:
         import execnet
@@ -313,6 +331,15 @@ def _gain(env: _EnvQueue, workers: int) -> float:
 
 def _python(node: Any) -> str:
     return str(node.gateway.spec.python)
+
+
+def _send(send: Callable[[list[int]], None], indices: list[int]) -> bool:
+    """Send to a worker, unless it just died and xdist has yet to tell us."""
+    try:
+        send(indices)
+    except OSError:
+        return False
+    return True
 
 
 def _translate(indices: Sequence[int], mapping: list[int] | None) -> list[int]:
